@@ -1,0 +1,226 @@
+import { describe, expect, it } from 'vitest';
+import { applyMove, finishTurn, getValidMoves } from '../src/moves';
+import { createMatch } from '../src/state';
+import { stateWith } from './helpers';
+
+describe('kickoff rule', () => {
+  it('only the ball carrier may make the first move of the match', () => {
+    const match = createMatch('CLASSIC');
+    expect(match.turn).toBe('HOME');
+    const carrier = match.pieces.find((p) => p.hasBall)!;
+    expect(carrier.id).toBe('HOME-ST');
+    expect(getValidMoves(match, carrier.id).length).toBeGreaterThan(0);
+    for (const p of match.pieces.filter((p) => p.team === 'HOME' && !p.hasBall)) {
+      expect(getValidMoves(match, p.id)).toEqual([]);
+    }
+  });
+
+  it('after the first move anyone on the turn team may move', () => {
+    const match = createMatch('CLASSIC');
+    const next = applyMove(match, 'HOME-ST', 'f-9-4')!;
+    expect(next.isFirstMove).toBe(false);
+    expect(next.turn).toBe('AWAY');
+    const awayMid = next.pieces.find((p) => p.id === 'AWAY-M-0')!;
+    expect(getValidMoves(next, awayMid.id).length).toBeGreaterThan(0);
+  });
+});
+
+describe('shift', () => {
+  it('cannot move onto an occupied spot', () => {
+    const s = stateWith([
+      { id: 'a', team: 'HOME', spotId: 'f-10-4' },
+      { id: 'b', team: 'HOME', spotId: 'f-10-5' },
+    ]);
+    const targets = getValidMoves(s, 'a').map((m) => m.spotId);
+    expect(targets).not.toContain('f-10-5');
+    expect(targets).toContain('f-10-3');
+  });
+
+  it('pieces of the non-turn team have no moves', () => {
+    const s = stateWith([{ id: 'a', team: 'AWAY', spotId: 'f-10-4' }], { turn: 'HOME' });
+    expect(getValidMoves(s, 'a')).toEqual([]);
+  });
+
+  it('costs nothing in CLASSIC and 5 in ADVANCED', () => {
+    const classic = stateWith([{ id: 'a', team: 'HOME', spotId: 'f-10-4' }]);
+    expect(getValidMoves(classic, 'a').every((m) => m.cost === 0)).toBe(true);
+
+    const advanced = stateWith([{ id: 'a', team: 'HOME', spotId: 'f-10-4' }], {
+      variation: 'ADVANCED',
+    });
+    const shift = getValidMoves(advanced, 'a').find((m) => m.type === 'shift')!;
+    expect(shift.cost).toBe(5);
+  });
+});
+
+describe('burst (ADVANCED only)', () => {
+  it('is absent in CLASSIC', () => {
+    const s = stateWith([{ id: 'a', team: 'HOME', spotId: 'f-10-4' }]);
+    expect(getValidMoves(s, 'a').some((m) => m.type === 'burst')).toBe(false);
+  });
+
+  it('extends along a straight open line with superlinear costs 15/20/25/30', () => {
+    const s = stateWith([{ id: 'a', team: 'HOME', spotId: 'f-10-1' }], {
+      variation: 'ADVANCED',
+    });
+    // Straight right along row 10: f-10-2 (shift) then bursts to 3,4,5,6.
+    const rowMoves = getValidMoves(s, 'a').filter((m) => m.spotId.startsWith('f-10-'));
+    const bySpot = Object.fromEntries(rowMoves.map((m) => [m.spotId, m]));
+    expect(bySpot['f-10-2']).toMatchObject({ type: 'shift', cost: 5 });
+    expect(bySpot['f-10-3']).toMatchObject({ type: 'burst', cost: 15 });
+    expect(bySpot['f-10-4']).toMatchObject({ type: 'burst', cost: 20 });
+    expect(bySpot['f-10-5']).toMatchObject({ type: 'burst', cost: 25 });
+    expect(bySpot['f-10-6']).toMatchObject({ type: 'burst', cost: 30 });
+    expect(bySpot['f-10-7']).toBeUndefined(); // beyond maxStep 5
+  });
+
+  it('is blocked by occupied spots on the line', () => {
+    const s = stateWith(
+      [
+        { id: 'a', team: 'HOME', spotId: 'f-10-1' },
+        { id: 'wall', team: 'AWAY', spotId: 'f-10-4' },
+      ],
+      { variation: 'ADVANCED' },
+    );
+    const targets = getValidMoves(s, 'a').map((m) => m.spotId);
+    expect(targets).toContain('f-10-3');
+    expect(targets).not.toContain('f-10-5'); // behind the wall
+  });
+
+  it('requires the no-burst threshold (25) to attempt and enough stamina per landing', () => {
+    const tired = stateWith([{ id: 'a', team: 'HOME', spotId: 'f-10-1', stamina: 24 }], {
+      variation: 'ADVANCED',
+    });
+    expect(getValidMoves(tired, 'a').some((m) => m.type === 'burst')).toBe(false);
+
+    const mid = stateWith([{ id: 'a', team: 'HOME', spotId: 'f-10-1', stamina: 25 }], {
+      variation: 'ADVANCED',
+    });
+    const bursts = getValidMoves(mid, 'a').filter((m) => m.type === 'burst');
+    expect(bursts.length).toBeGreaterThan(0);
+    expect(bursts.every((m) => m.cost <= 25)).toBe(true);
+  });
+});
+
+describe('jump', () => {
+  it('requires the ball to be involved', () => {
+    const s = stateWith([
+      { id: 'a', team: 'HOME', spotId: 'f-10-3' },
+      { id: 'b', team: 'AWAY', spotId: 'f-10-4' },
+    ]);
+    expect(getValidMoves(s, 'a').some((m) => m.type === 'jump')).toBe(false);
+  });
+
+  it('lets the carrier dribble over an adjacent piece', () => {
+    const s = stateWith([
+      { id: 'a', team: 'HOME', spotId: 'f-10-3', hasBall: true },
+      { id: 'b', team: 'AWAY', spotId: 'f-10-4' },
+    ]);
+    const jump = getValidMoves(s, 'a').find((m) => m.type === 'jump')!;
+    expect(jump.spotId).toBe('f-10-5');
+    expect(jump.jumpedOver).toBe('b');
+  });
+
+  it('steals the ball when jumping over the carrier', () => {
+    const s = stateWith([
+      { id: 'thief', team: 'HOME', spotId: 'f-10-3' },
+      { id: 'carrier', team: 'AWAY', spotId: 'f-10-4', hasBall: true },
+    ]);
+    const next = applyMove(s, 'thief', 'f-10-5')!;
+    expect(next.pieces.find((p) => p.id === 'thief')!.hasBall).toBe(true);
+    expect(next.pieces.find((p) => p.id === 'carrier')!.hasBall).toBe(false);
+  });
+
+  it('is blocked when the landing spot is occupied', () => {
+    const s = stateWith([
+      { id: 'a', team: 'HOME', spotId: 'f-10-3', hasBall: true },
+      { id: 'b', team: 'AWAY', spotId: 'f-10-4' },
+      { id: 'c', team: 'AWAY', spotId: 'f-10-5' },
+    ]);
+    expect(getValidMoves(s, 'a').some((m) => m.spotId === 'f-10-5')).toBe(false);
+  });
+});
+
+describe('jump chains', () => {
+  it('opens a chain instead of ending the turn, restricted to the jumper and further jumps', () => {
+    const s = stateWith([
+      { id: 'a', team: 'HOME', spotId: 'f-10-3', hasBall: true },
+      { id: 'b', team: 'AWAY', spotId: 'f-10-4' },
+      { id: 'other', team: 'HOME', spotId: 'f-2-2' },
+    ]);
+    const next = applyMove(s, 'a', 'f-10-5')!;
+    expect(next.turn).toBe('HOME'); // turn NOT passed yet
+    expect(next.jumpChainPieceId).toBe('a');
+    expect(getValidMoves(next, 'other')).toEqual([]);
+    // Mid-chain only jumps remain (b is still adjacent, so jumping back is legal — like the prototype).
+    const chainMoves = getValidMoves(next, 'a');
+    expect(chainMoves.every((m) => m.type === 'jump')).toBe(true);
+    expect(chainMoves.map((m) => m.spotId)).toEqual(['f-10-3']);
+    const done = finishTurn(next);
+    expect(done.turn).toBe('AWAY');
+    expect(done.jumpChainPieceId).toBeNull();
+  });
+
+  it('allows chaining a second jump', () => {
+    const s = stateWith([
+      { id: 'a', team: 'HOME', spotId: 'f-10-3', hasBall: true },
+      { id: 'b', team: 'AWAY', spotId: 'f-10-4' },
+      { id: 'c', team: 'AWAY', spotId: 'f-10-6' },
+    ]);
+    const afterFirst = applyMove(s, 'a', 'f-10-5')!;
+    const chained = getValidMoves(afterFirst, 'a');
+    expect(chained.every((m) => m.type === 'jump')).toBe(true);
+    expect(chained).toContainEqual({ type: 'jump', spotId: 'f-10-7', jumpedOver: 'c', cost: 0 });
+  });
+
+  it('non-jump moves pass the turn immediately', () => {
+    const s = stateWith([{ id: 'a', team: 'HOME', spotId: 'f-10-4' }]);
+    const next = applyMove(s, 'a', 'f-10-5')!;
+    expect(next.turn).toBe('AWAY');
+    expect(next.jumpChainPieceId).toBeNull();
+  });
+});
+
+describe('scoring', () => {
+  it('carrier entering a goal spot scores and credits the actual scorer', () => {
+    const s = stateWith([{ id: 'a', team: 'HOME', spotId: 'f-0-4', hasBall: true }]);
+    const targets = getValidMoves(s, 'a').map((m) => m.spotId);
+    expect(targets).toEqual(expect.arrayContaining(['gt-0', 'gt-1']));
+    const next = applyMove(s, 'a', 'gt-0')!;
+    expect(next.phase).toBe('GOAL_SCORED');
+    expect(next.score.HOME).toBe(1);
+    expect(next.score.AWAY).toBe(0);
+    expect(next.lastGoalBy).toBe('HOME');
+  });
+
+  it('entering a goal spot without the ball does not score', () => {
+    const s = stateWith([{ id: 'a', team: 'HOME', spotId: 'f-0-4' }]);
+    const next = applyMove(s, 'a', 'gt-0')!;
+    expect(next.phase).toBe('PLAYING');
+    expect(next.score.HOME).toBe(0);
+  });
+
+  it('no moves are legal after a goal', () => {
+    const s = stateWith([{ id: 'a', team: 'HOME', spotId: 'f-0-4', hasBall: true }]);
+    const next = applyMove(s, 'a', 'gt-0')!;
+    expect(getValidMoves(next, 'a')).toEqual([]);
+  });
+});
+
+describe('applyMove safety', () => {
+  it('returns null for illegal targets and never mutates the input state', () => {
+    const s = stateWith([{ id: 'a', team: 'HOME', spotId: 'f-10-4' }]);
+    expect(applyMove(s, 'a', 'f-0-0')).toBeNull();
+    const before = JSON.stringify(s);
+    applyMove(s, 'a', 'f-10-5');
+    expect(JSON.stringify(s)).toBe(before);
+  });
+
+  it('deducts stamina in ADVANCED', () => {
+    const s = stateWith([{ id: 'a', team: 'HOME', spotId: 'f-10-4', stamina: 40 }], {
+      variation: 'ADVANCED',
+    });
+    const next = applyMove(s, 'a', 'f-10-5')!;
+    expect(next.pieces.find((p) => p.id === 'a')!.stamina).toBe(35);
+  });
+});

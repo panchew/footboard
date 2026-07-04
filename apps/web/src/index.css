@@ -1,0 +1,18 @@
+@import 'tailwindcss';
+
+.shadow-glow {
+  box-shadow: 0 0 30px rgba(34, 197, 94, 0.4);
+}
+
+.animate-spin-slow {
+  animation: spin 8s linear infinite;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}

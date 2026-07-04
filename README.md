@@ -1,0 +1,38 @@
+# Footboard
+
+Turn-based tactical soccer board game. Web-first (PWA), phones and tablets later via Capacitor.
+
+## Structure
+
+- **`packages/engine`** — pure, deterministic TypeScript game engine. No UI, no pixels, no side effects: `createMatch → getValidMoves → applyMove` over immutable state. This purity is what makes future online play possible without a rewrite (the same engine can validate moves on a server).
+- **`apps/web`** — Vite + React + Tailwind + Zustand client. SVG board with drag-and-drop; pixel geometry lives in `src/geometry.ts`, never in the engine.
+
+## Commands
+
+```bash
+npm install        # once, at the root
+npm run dev        # dev server (apps/web, port 5173)
+npm test           # engine unit tests (Vitest)
+npm run typecheck  # all workspaces
+npm run build      # production build (PWA)
+```
+
+## Rules currently implemented
+
+- Hex-like mesh: 21 rows alternating 10/9 spots; 3 goal spots behind each end row.
+- 11 pieces per side (GK, 4 D, 3 M, 2 F, ST). Kickoff rule: only the ball carrier may make the first move after any kickoff.
+- Moves: **shift** (1 spot), **burst** (2–5 spots straight, Advanced only), **jump** (checkers-style over a piece — only when the ball is involved; the jumper always ends with the ball and may chain jumps).
+- **Match structure**: 2 halves × configurable turns per team (menu presets 2×20 / 2×30 / 2×45). Goals restart with a kickoff by the conceding team (formations reset, fatigue carries over); AWAY kicks off the second half; full time decides the result by score.
+- **Stamina (Advanced)**: shift 5 · jump 10 · burst 5+5×step · carrier tax +2 per action with the ball (steals untaxed). Idle recovery +3/turn for your pieces that didn't act; halftime restores 50% of missing stamina; below 25 no bursts; below 10 no jumps; shifts always possible (cost clamps at 0 — no soft-locked pieces).
+- Variations: **Classic** (no stamina economy) / **Advanced** (full economy).
+- Modes: Solo vs CPU (heuristic AI), local hot-seat.
+
+All rule numbers live in `packages/engine/src/config.ts` (`DEFAULT_RULES`) for playtest tuning.
+
+## Roadmap (agreed 2026-07-03)
+
+1. ~~Match structure: configurable turn-based halves~~ ✅
+2. ~~Stamina realism: idle recovery, halftime recovery, thresholds, carrier tax~~ ✅ — phase 2 pending: fatigue ceiling (max recoverable stamina erodes with heavy use).
+3. **Substitutions**: bench of 7, max 5 subs in max 3 windows + halftime (free window), a sub action consumes the turn, no re-entry.
+4. **Match stats**: goals, steals, distance covered, stamina spent, possession by turns; stored locally (IndexedDB).
+5. Competitions and online multiplayer: later; the engine is already server-ready.

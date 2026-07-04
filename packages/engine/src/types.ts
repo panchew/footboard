@@ -1,0 +1,70 @@
+export type Team = 'HOME' | 'AWAY';
+
+export type Variation = 'CLASSIC' | 'ADVANCED';
+
+export type SpotType = 'standard' | 'gate' | 'goal';
+
+/**
+ * A board position. Goal spots use pseudo-rows -1 (top, `gt-*`) and 21
+ * (bottom, `gb-*`) so "forward progress" comparisons work uniformly;
+ * their `col` is fractional (3.5 + index) matching their physical placement
+ * between field columns.
+ */
+export interface Spot {
+  id: string;
+  row: number;
+  col: number;
+  type: SpotType;
+}
+
+export type Direction = 'L' | 'R' | 'UL' | 'UR' | 'DL' | 'DR';
+
+export type Role = 'GK' | 'D' | 'M' | 'F' | 'ST';
+
+export interface Piece {
+  id: string;
+  team: Team;
+  role: Role;
+  isGK: boolean;
+  spotId: string;
+  hasBall: boolean;
+  stamina: number;
+  maxStamina: number;
+}
+
+export type MoveType = 'shift' | 'burst' | 'jump';
+
+export interface Move {
+  spotId: string;
+  type: MoveType;
+  cost: number;
+  /** For jumps: id of the piece being jumped over. */
+  jumpedOver?: string;
+}
+
+export type MatchPhase = 'PLAYING' | 'GOAL_SCORED' | 'HALFTIME' | 'FULL_TIME';
+
+import type { RulesConfig } from './config';
+
+export interface GameState {
+  variation: Variation;
+  /** Tunable rule numbers this match was created with. */
+  rules: RulesConfig;
+  phase: MatchPhase;
+  turn: Team;
+  /** Current half (1 or 2). */
+  half: 1 | 2;
+  /** Completed turns per team in the current half. */
+  turnsTaken: Record<Team, number>;
+  /** Kickoff rule: until the first move after any kickoff, only the ball carrier may move. */
+  isFirstMove: boolean;
+  /**
+   * When a piece jumps it may chain further jumps ("dribbling").
+   * While set, only this piece may move and only jump moves (plus goal
+   * entry) are legal, until the turn is finished.
+   */
+  jumpChainPieceId: string | null;
+  pieces: Piece[];
+  score: Record<Team, number>;
+  lastGoalBy: Team | null;
+}
