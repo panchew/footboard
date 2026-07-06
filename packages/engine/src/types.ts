@@ -64,6 +64,20 @@ export interface GameState {
    * entry) are legal, until the turn is finished.
    */
   jumpChainPieceId: string | null;
+  /**
+   * Carrier that ended the last turn adjacent to an opponent. If its team's
+   * next turn also ends under pressure (and it is not dribble-immune), the
+   * ball flips to the presser — nobody holds the ball forever while marked.
+   */
+  pressuredCarrierId: string | null;
+  /**
+   * Carrier whose last action was a jump ("arrived dribbling"). Immune to
+   * the GK box claim and the pressure turnover until it makes a non-jump
+   * action or loses the ball.
+   */
+  dribbleImmuneCarrierId: string | null;
+  /** Team that lost on time (chess clock); overrides the score for the result. */
+  forfeitedBy: Team | null;
   pieces: Piece[];
   score: Record<Team, number>;
   lastGoalBy: Team | null;

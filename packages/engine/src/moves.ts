@@ -1,7 +1,21 @@
 import { burstCost } from './config';
-import { adjacentGoalSpots, getSpot, neighborsByDir, ROWS } from './grid';
+import { adjacentGoalSpots, getSpot, inDefensiveBox, neighborsByDir, ROWS } from './grid';
 import { getPiece, pieceAtSpot } from './state';
 import type { Direction, GameState, Move, Piece, Team } from './types';
+
+function findAt(pieces: Piece[], spotId: string): Piece | undefined {
+  return pieces.find((p) => p.spotId === spotId);
+}
+
+/** Opposing pieces on spots adjacent to this piece. */
+function adjacentOpponents(pieces: Piece[], piece: Piece): Piece[] {
+  const result: Piece[] = [];
+  for (const spot of Object.values(neighborsByDir(piece.spotId))) {
+    const other = findAt(pieces, spot.id);
+    if (other && other.team !== piece.team) result.push(other);
+  }
+  return result;
+}
 
 /**
  * Movement rules:
@@ -101,17 +115,23 @@ function otherTeam(team: Team): Team {
 
 /**
  * Completes the mover's turn: idle recovery for their pieces that did not
- * act (ADVANCED), turn counting, and half/full-time detection.
+ * act (ADVANCED), the pressure turnover, turn counting, and half/full-time
+ * detection.
  */
 function completeTurn(
   state: GameState,
   pieces: Piece[],
   actedPieceId: string | null,
-): Pick<GameState, 'pieces' | 'turn' | 'turnsTaken' | 'phase' | 'jumpChainPieceId'> {
+  dribbleImmuneCarrierId: string | null,
+  skipPressure = false,
+): Pick<
+  GameState,
+  'pieces' | 'turn' | 'turnsTaken' | 'phase' | 'jumpChainPieceId' | 'pressuredCarrierId' | 'dribbleImmuneCarrierId'
+> {
   const mover = state.turn;
   const { idleRecovery } = state.rules.stamina;
 
-  const recovered =
+  let next: Piece[] =
     state.variation === 'ADVANCED'
       ? pieces.map((p) =>
           p.team === mover && p.id !== actedPieceId
@@ -119,18 +139,81 @@ function completeTurn(
             : p,
         )
       : pieces;
+  let immune = dribbleImmuneCarrierId;
+
+  // Pressure turnover: a carrier marked as pressured before this turn whose
+  // team ends the turn still adjacent to an opponent loses the ball to the
+  // presser — unless it just dribbled (its last action was a jump). The
+  // enemy GK collects preferentially when the carrier is inside his box.
+  let carrier = next.find((p) => p.hasBall);
+  // Dribble immunity is spent, not permanent: a carrier that stands still
+  // through its own team's turn loses it (and faces the turnover below).
+  if (carrier && immune === carrier.id && carrier.team === mover && actedPieceId !== carrier.id) {
+    immune = null;
+  }
+  if (
+    !skipPressure &&
+    carrier &&
+    carrier.team === mover &&
+    state.pressuredCarrierId === carrier.id &&
+    immune !== carrier.id
+  ) {
+    const pressers = adjacentOpponents(next, carrier);
+    if (pressers.length > 0) {
+      const gk = pressers.find(
+        (p) => p.isGK && inDefensiveBox(carrier!.spotId, p.team),
+      );
+      const receiver = gk ?? pressers[0]!;
+      next = next.map((p) =>
+        p.id === carrier!.id
+          ? { ...p, hasBall: false }
+          : p.id === receiver.id
+            ? { ...p, hasBall: true }
+            : p,
+      );
+      immune = null;
+      carrier = next.find((p) => p.hasBall);
+    }
+  }
+
+  // Re-mark: whoever holds the ball now is pressured iff an opponent stands
+  // adjacent at the end of this turn.
+  const pressuredCarrierId =
+    carrier && adjacentOpponents(next, carrier).length > 0 ? carrier.id : null;
 
   const turnsTaken = { ...state.turnsTaken, [mover]: state.turnsTaken[mover] + 1 };
   const n = state.rules.match.turnsPerHalf;
   const halfOver = turnsTaken.HOME >= n && turnsTaken.AWAY >= n;
 
   return {
-    pieces: recovered,
+    pieces: next,
     turn: otherTeam(mover),
     turnsTaken,
     jumpChainPieceId: null,
+    pressuredCarrierId,
+    dribbleImmuneCarrierId: immune,
     phase: halfOver ? (state.half === 1 ? 'HALFTIME' : 'FULL_TIME') : 'PLAYING',
   };
+}
+
+/**
+ * GK box claim: an enemy GK adjacent to the carrier inside his own box
+ * takes the ball — unless the carrier arrived dribbling (last action was a
+ * jump). Returns the updated pieces, or null when no claim applies.
+ */
+function applyGkClaim(
+  pieces: Piece[],
+  dribbleImmuneCarrierId: string | null,
+): Piece[] | null {
+  const carrier = pieces.find((p) => p.hasBall);
+  if (!carrier || dribbleImmuneCarrierId === carrier.id) return null;
+  const defending = otherTeam(carrier.team);
+  if (!inDefensiveBox(carrier.spotId, defending)) return null;
+  const gk = adjacentOpponents(pieces, carrier).find((p) => p.isGK);
+  if (!gk) return null;
+  return pieces.map((p) =>
+    p.id === carrier.id ? { ...p, hasBall: false } : p.id === gk.id ? { ...p, hasBall: true } : p,
+  );
 }
 
 /**
@@ -146,7 +229,7 @@ export function applyMove(state: GameState, pieceId: string, targetSpotId: strin
     : undefined;
   const stealsBall = move.type === 'jump' && jumpedPiece?.hasBall === true;
 
-  const pieces: Piece[] = state.pieces.map((p) => {
+  let pieces: Piece[] = state.pieces.map((p) => {
     if (p.id === pieceId) {
       return {
         ...p,
@@ -162,12 +245,19 @@ export function applyMove(state: GameState, pieceId: string, targetSpotId: strin
   });
 
   const mover = pieces.find((p) => p.id === pieceId)!;
-  const scored = mover.hasBall && getSpot(targetSpotId).type === 'goal';
 
+  // Dribble-immunity bookkeeping: a jump by the carrier (dribble or steal)
+  // grants it; any non-jump action by the carrier spends it.
+  let immune = state.dribbleImmuneCarrierId;
+  if (mover.hasBall) {
+    immune = move.type === 'jump' ? mover.id : immune === mover.id ? null : immune;
+  }
+
+  const scored = mover.hasBall && getSpot(targetSpotId).type === 'goal';
   if (scored) {
     // Scoring completes the turn too (counts, idle recovery), but the
     // phase becomes GOAL_SCORED; continueAfterGoal decides what follows.
-    const completed = completeTurn(state, pieces, pieceId);
+    const completed = completeTurn(state, pieces, pieceId, immune, true);
     return {
       ...state,
       ...completed,
@@ -178,18 +268,27 @@ export function applyMove(state: GameState, pieceId: string, targetSpotId: strin
     };
   }
 
+  // GK box claim fires the moment adjacency arises without dribble cover —
+  // whether the carrier walked in or the keeper stepped up.
+  const claimed = applyGkClaim(pieces, immune);
+  if (claimed) {
+    pieces = claimed;
+    immune = null;
+  }
+
   if (move.type === 'jump') {
     return {
       ...state,
       pieces,
       isFirstMove: false,
       jumpChainPieceId: pieceId,
+      dribbleImmuneCarrierId: immune,
     };
   }
 
   return {
     ...state,
-    ...completeTurn(state, pieces, pieceId),
+    ...completeTurn(state, pieces, pieceId, immune),
     isFirstMove: false,
   };
 }
@@ -202,6 +301,6 @@ export function finishTurn(state: GameState): GameState {
   if (state.phase !== 'PLAYING') return state;
   return {
     ...state,
-    ...completeTurn(state, state.pieces, state.jumpChainPieceId),
+    ...completeTurn(state, state.pieces, state.jumpChainPieceId, state.dribbleImmuneCarrierId),
   };
 }

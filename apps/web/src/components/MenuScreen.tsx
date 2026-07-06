@@ -1,11 +1,19 @@
-import { Cpu, Timer, Trophy, Users, Zap } from 'lucide-react';
-import { MATCH_LENGTHS, useAppStore } from '../store';
+import { Cpu, Hourglass, Timer, Trophy, Users, Zap } from 'lucide-react';
+import { CLOCK_SECONDS, MATCH_LENGTHS, TURN_SECONDS, useAppStore, type TimerMode } from '../store';
+
+const TIMER_MODES: Array<{ mode: TimerMode; label: string; hint: string }> = [
+  { mode: 'NONE', label: 'No timer', hint: 'Relaxed' },
+  { mode: 'TURN', label: 'Turn timer', hint: `${TURN_SECONDS}s or skip` },
+  { mode: 'CLOCK', label: 'Chess clock', hint: `${CLOCK_SECONDS / 60}min, flag = loss` },
+];
 
 const MenuScreen = () => {
   const variation = useAppStore((s) => s.variation);
   const selectVariation = useAppStore((s) => s.selectVariation);
   const turnsPerHalf = useAppStore((s) => s.turnsPerHalf);
   const selectLength = useAppStore((s) => s.selectLength);
+  const timerMode = useAppStore((s) => s.timerMode);
+  const selectTimerMode = useAppStore((s) => s.selectTimerMode);
   const startMatch = useAppStore((s) => s.startMatch);
 
   return (
@@ -68,6 +76,29 @@ const MenuScreen = () => {
                 >
                   {l.label}
                   <span className="block text-[10px] font-mono opacity-70">2×{l.turnsPerHalf}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {variation && (
+          <div className="space-y-3">
+            <p className="text-[10px] uppercase font-black text-zinc-500 tracking-widest flex items-center justify-center gap-2">
+              <Hourglass size={12} /> Time control
+            </p>
+            <div className="grid grid-cols-3 gap-3">
+              {TIMER_MODES.map((t) => (
+                <button
+                  key={t.mode}
+                  onClick={() => selectTimerMode(t.mode)}
+                  className={`p-3 rounded-xl border text-xs font-black uppercase transition-all ${
+                    timerMode === t.mode
+                      ? 'bg-blue-600 border-blue-400 text-white'
+                      : 'bg-zinc-800/50 border-white/5 text-zinc-400'
+                  }`}
+                >
+                  {t.label}
+                  <span className="block text-[10px] font-mono opacity-70 normal-case">{t.hint}</span>
                 </button>
               ))}
             </div>

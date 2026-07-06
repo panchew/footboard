@@ -12,7 +12,21 @@ export interface TestPiece {
 
 export interface TestStateOpts
   extends Partial<
-    Pick<GameState, 'variation' | 'turn' | 'isFirstMove' | 'jumpChainPieceId' | 'half' | 'turnsTaken' | 'score' | 'lastGoalBy' | 'phase'>
+    Pick<
+      GameState,
+      | 'variation'
+      | 'turn'
+      | 'isFirstMove'
+      | 'jumpChainPieceId'
+      | 'half'
+      | 'turnsTaken'
+      | 'score'
+      | 'lastGoalBy'
+      | 'phase'
+      | 'pressuredCarrierId'
+      | 'dribbleImmuneCarrierId'
+      | 'forfeitedBy'
+    >
   > {
   rules?: RulesOverrides;
 }
@@ -35,6 +49,9 @@ export function stateWith(pieces: TestPiece[], opts: TestStateOpts = {}): GameSt
     turnsTaken: opts.turnsTaken ?? { HOME: 0, AWAY: 0 },
     isFirstMove: opts.isFirstMove ?? false,
     jumpChainPieceId: opts.jumpChainPieceId ?? null,
+    pressuredCarrierId: opts.pressuredCarrierId ?? null,
+    dribbleImmuneCarrierId: opts.dribbleImmuneCarrierId ?? null,
+    forfeitedBy: opts.forfeitedBy ?? null,
     pieces: full,
     score: opts.score ?? { HOME: 0, AWAY: 0 },
     lastGoalBy: opts.lastGoalBy ?? null,

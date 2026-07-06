@@ -251,6 +251,16 @@ const Board = ({ game, humanTurn, showCoords, zoom, onMove }: BoardProps) => {
                     />
                   </>
                 )}
+                {game.pressuredCarrierId === p.id && p.hasBall && (
+                  <circle
+                    r={SPOT_RADIUS + 28}
+                    fill="none"
+                    stroke="#f97316"
+                    strokeWidth="3"
+                    strokeDasharray="6 4"
+                    className="animate-pulse"
+                  />
+                )}
                 {isKickoffCarrier && (
                   <circle
                     r={SPOT_RADIUS + 25}

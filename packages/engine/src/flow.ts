@@ -37,6 +37,8 @@ export function continueAfterGoal(state: GameState): GameState {
     turn: conceder,
     isFirstMove: true,
     jumpChainPieceId: null,
+    pressuredCarrierId: null,
+    dribbleImmuneCarrierId: null,
   };
 }
 
@@ -72,11 +74,24 @@ export function startSecondHalf(state: GameState): GameState {
     turn: 'AWAY',
     isFirstMove: true,
     jumpChainPieceId: null,
+    pressuredCarrierId: null,
+    dribbleImmuneCarrierId: null,
   };
 }
 
-/** Convenience: winner at (or before) full time; null while level. */
+/**
+ * Ends the match immediately with a loss for `loser`, regardless of score
+ * (chess-clock flag fall). The clock itself lives in the app layer; the
+ * engine only records the result.
+ */
+export function forfeitMatch(state: GameState, loser: Team): GameState {
+  if (state.phase === 'FULL_TIME') return state;
+  return { ...state, phase: 'FULL_TIME', forfeitedBy: loser };
+}
+
+/** Winner at (or before) full time; null while level. Forfeits override the score. */
 export function leader(state: GameState): Team | null {
+  if (state.forfeitedBy) return otherTeam(state.forfeitedBy);
   if (state.score.HOME > state.score.AWAY) return 'HOME';
   if (state.score.AWAY > state.score.HOME) return 'AWAY';
   return null;

@@ -39,6 +39,10 @@ const W = {
   GOALSIDE: 15,
   /** We can jump-rob the enemy carrier next action. */
   STEAL_CHANCE: 120,
+  /** The enemy carrier is marked pressured (must burn its turn escaping). */
+  PRESS_APPLIED: 80,
+  /** Our carrier is marked pressured (we must escape or lose the ball). */
+  PRESSED: 80,
   /** Mild pull forward for supporting outfielders while we attack. */
   TEAM_ADVANCE: 0.5,
   /** Per point of total squad stamina (ADVANCED): discourages waste. */
@@ -131,6 +135,7 @@ function evaluate(state: GameState, team: Team): number {
     score += W.CARRIER_PROGRESS * progressOf(carrier.spotId, team);
     score -= W.CARRIER_WIDE * wideness(carrier.spotId);
     if (canBeRobbed(state, carrier)) score -= W.STEAL_THREAT;
+    if (state.pressuredCarrierId === carrier.id) score -= W.PRESSED;
     for (const p of mine) {
       if (!p.isGK && !p.hasBall) score += W.TEAM_ADVANCE * progressOf(p.spotId, team);
     }
@@ -140,6 +145,7 @@ function evaluate(state: GameState, team: Team): number {
     score -= W.CARRIER_PROGRESS * progressOf(carrier.spotId, opp);
     if (canScoreNext(state, carrier)) score -= W.SCORE_THREAT;
     if (canBeRobbed(state, carrier)) score += W.STEAL_CHANCE;
+    if (state.pressuredCarrierId === carrier.id) score += W.PRESS_APPLIED;
 
     const outfield = mine.filter((p) => !p.isGK);
     const distances = outfield.map((p) => dist(p.spotId, carrier.spotId)).sort((a, b) => a - b);

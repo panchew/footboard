@@ -25,6 +25,10 @@ const GameScreen = () => {
   const finishChain = useAppStore((s) => s.finishChain);
   const resumeAfterGoal = useAppStore((s) => s.resumeAfterGoal);
   const beginSecondHalf = useAppStore((s) => s.beginSecondHalf);
+  const timerMode = useAppStore((s) => s.timerMode);
+  const turnTimeLeft = useAppStore((s) => s.turnTimeLeft);
+  const clocks = useAppStore((s) => s.clocks);
+  const tickTimers = useAppStore((s) => s.tickTimers);
 
   const [zoom, setZoom] = useState(0.6);
   const [showCoords, setShowCoords] = useState(false);
@@ -49,10 +53,21 @@ const GameScreen = () => {
     return () => clearTimeout(timer);
   }, [game, isCpuTurn, tryMove, finishChain]);
 
+  // Match timers tick only during open play; overlays pause the clock.
+  useEffect(() => {
+    if (!game || game.phase !== 'PLAYING' || timerMode === 'NONE') return;
+    const interval = setInterval(() => tickTimers(0.25), 250);
+    return () => clearInterval(interval);
+  }, [game, timerMode, tickTimers]);
+
   if (!game) return null;
 
   const turnNumber = Math.min(game.turnsTaken[game.turn] + 1, game.rules.match.turnsPerHalf);
   const winner = leader(game);
+  const mmss = (s: number) => {
+    const t = Math.max(0, Math.ceil(s));
+    return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+  };
 
   return (
     <div className="flex flex-col items-center min-h-screen bg-[#020617] text-white p-4 font-sans overflow-hidden select-none">
@@ -76,10 +91,47 @@ const GameScreen = () => {
               {game.isFirstMove
                 ? 'Only ball carrier can move'
                 : `H${game.half} · TURN ${turnNumber}/${game.rules.match.turnsPerHalf} · ${game.score.HOME} - ${game.score.AWAY}`}
+              {game.pressuredCarrierId !== null &&
+                game.pieces.find((p) => p.id === game.pressuredCarrierId)?.team === game.turn && (
+                  <span className="text-orange-500"> · CARRIER UNDER PRESSURE — ESCAPE OR LOSE IT</span>
+                )}
             </p>
           </div>
         </div>
         <div className="flex items-center gap-3">
+          {timerMode === 'TURN' && game.phase === 'PLAYING' && (
+            <div
+              className={`px-4 py-2 rounded-2xl font-mono font-black text-sm border ${
+                turnTimeLeft <= 10
+                  ? 'bg-red-950 border-red-500 text-red-400 animate-pulse'
+                  : 'bg-black/60 border-white/5 text-zinc-300'
+              }`}
+            >
+              ⏳ {Math.max(0, Math.ceil(turnTimeLeft))}s
+            </div>
+          )}
+          {timerMode === 'CLOCK' && (
+            <div className="flex items-center gap-2 font-mono font-black text-xs">
+              <span
+                className={`px-3 py-2 rounded-xl border ${
+                  game.turn === 'HOME'
+                    ? 'bg-blue-950 border-blue-500 text-blue-300'
+                    : 'bg-black/60 border-white/5 text-zinc-500'
+                }`}
+              >
+                H {mmss(clocks.HOME)}
+              </span>
+              <span
+                className={`px-3 py-2 rounded-xl border ${
+                  game.turn === 'AWAY'
+                    ? 'bg-red-950 border-red-500 text-red-300'
+                    : 'bg-black/60 border-white/5 text-zinc-500'
+                }`}
+              >
+                A {mmss(clocks.AWAY)}
+              </span>
+            </div>
+          )}
           {inChain && !isCpuTurn && (
             <button
               onClick={() => finishChain(game.turn)}
@@ -174,7 +226,11 @@ const GameScreen = () => {
               HOME {game.score.HOME} - {game.score.AWAY} AWAY
             </p>
             <p className="text-sm font-black uppercase text-zinc-400 mb-8 tracking-widest">
-              {winner ? `${winner} wins the match` : 'Draw'}
+              {game.forfeitedBy
+                ? `${game.forfeitedBy} ran out of time — ${winner} wins`
+                : winner
+                  ? `${winner} wins the match`
+                  : 'Draw'}
             </p>
             <button
               onClick={backToMenu}

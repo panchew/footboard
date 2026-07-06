@@ -106,6 +106,20 @@ export function adjacentGoalSpots(spotId: string): Spot[] {
   return goals;
 }
 
+/**
+ * Penalty-box spots of the given defending team (the drawn box: 3.5 rows
+ * deep from the end line, spanning the central columns). HOME defends the
+ * bottom end (rows 17-20), AWAY the top (rows 0-3).
+ */
+export function inDefensiveBox(spotId: string, defendingTeam: 'HOME' | 'AWAY'): boolean {
+  const s = getSpot(spotId);
+  if (s.type === 'goal') return false;
+  const inRows = defendingTeam === 'HOME' ? s.row >= 17 && s.row <= 20 : s.row >= 0 && s.row <= 3;
+  if (!inRows) return false;
+  const maxCol = s.row % 2 === 0 ? 8 : 7;
+  return s.col >= 1 && s.col <= maxCol;
+}
+
 /** Every mesh edge exactly once (for rendering link lines). */
 export function allEdges(): Array<[Spot, Spot]> {
   const edges: Array<[Spot, Spot]> = [];

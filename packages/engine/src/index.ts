@@ -10,6 +10,7 @@ export {
   hasSpot,
   neighborsByDir,
   adjacentGoalSpots,
+  inDefensiveBox,
   allEdges,
 } from './grid';
 export {
@@ -21,5 +22,5 @@ export {
   ballCarrier,
 } from './state';
 export { getValidMoves, applyMove, finishTurn } from './moves';
-export { continueAfterGoal, startSecondHalf, leader } from './flow';
+export { continueAfterGoal, startSecondHalf, forfeitMatch, leader } from './flow';
 export { chooseCpuAction, type CpuAction } from './ai';

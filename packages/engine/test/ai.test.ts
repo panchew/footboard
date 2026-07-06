@@ -114,6 +114,20 @@ describe('tactical CPU', () => {
     expect(done.score.AWAY).toBe(1);
   });
 
+  it('resolves pressure on its carrier instead of losing the ball', () => {
+    // CPU carrier is marked pressured; standing still would flip the ball.
+    const s = stateWith(
+      [
+        { id: 'carrier', team: 'AWAY', spotId: 'f-10-4', hasBall: true },
+        { id: 'presser', team: 'HOME', spotId: 'f-10-5' },
+        { id: 'mate', team: 'AWAY', spotId: 'f-3-3' },
+      ],
+      { turn: 'AWAY', pressuredCarrierId: 'carrier' },
+    );
+    const done = playCpuTurn(s);
+    expect(done.pieces.find((p) => p.hasBall)!.team).toBe('AWAY');
+  });
+
   it('keeps the GK home when outfielders can act', () => {
     const match = createMatch('CLASSIC');
     const afterKickoff = applyMove(match, 'HOME-ST', 'f-9-4')!;
