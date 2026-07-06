@@ -35,8 +35,11 @@ function adjacentOpponents(pieces: Piece[], piece: Piece): Piece[] {
  *   ball costs +carrierTax extra (steal jumps are untaxed — no ball yet).
  *
  * Kickoff: until the first move after any kickoff only the ball carrier
- * moves. Jump chain: after a jump, only the jumping piece may act, and
- * only via further jumps or goal entry, until the turn is finished.
+ * moves. Jump chain: after a jump, only the jumping piece may act — via
+ * further jumps, goal entry, or a single "exit step": one shift that ends
+ * the turn, giving the dribbler separation from the piece it just beat
+ * (a jump always lands adjacent to it; without the exit step every
+ * dribble would end in a tackleable position). No bursts mid-chain.
  */
 export function getValidMoves(state: GameState, pieceId: string): Move[] {
   if (state.phase !== 'PLAYING') return [];
@@ -54,24 +57,23 @@ export function getValidMoves(state: GameState, pieceId: string): Move[] {
   const nMap = neighborsByDir(piece.spotId);
   const startSpot = getSpot(piece.spotId);
 
-  // Shift & burst — not available while chaining jumps.
-  if (!inChain) {
-    for (const [dir, nSpot] of Object.entries(nMap) as [Direction, ReturnType<typeof getSpot>][]) {
-      if (pieceAtSpot(state, nSpot.id)) continue;
+  // Shifts are always possible: walking never gets gated by fatigue.
+  // Mid-chain a shift is the "exit step" (applyMove ends the turn on it);
+  // bursts are open-play only.
+  for (const [dir, nSpot] of Object.entries(nMap) as [Direction, ReturnType<typeof getSpot>][]) {
+    if (pieceAtSpot(state, nSpot.id)) continue;
 
-      // Shifts are always possible: walking never gets gated by fatigue.
-      moves.push({ spotId: nSpot.id, type: 'shift', cost: advanced ? costs.shift + tax : 0 });
+    moves.push({ spotId: nSpot.id, type: 'shift', cost: advanced ? costs.shift + tax : 0 });
 
-      if (advanced && piece.stamina >= stamina.noBurstThreshold) {
-        let current = nSpot;
-        for (let step = 2; step <= burst.maxStep; step++) {
-          const nextSpot = neighborsByDir(current.id)[dir];
-          if (!nextSpot || pieceAtSpot(state, nextSpot.id)) break;
-          const cost = burstCost(step, state.rules) + tax;
-          if (piece.stamina < cost) break;
-          moves.push({ spotId: nextSpot.id, type: 'burst', cost });
-          current = nextSpot;
-        }
+    if (!inChain && advanced && piece.stamina >= stamina.noBurstThreshold) {
+      let current = nSpot;
+      for (let step = 2; step <= burst.maxStep; step++) {
+        const nextSpot = neighborsByDir(current.id)[dir];
+        if (!nextSpot || pieceAtSpot(state, nextSpot.id)) break;
+        const cost = burstCost(step, state.rules) + tax;
+        if (piece.stamina < cost) break;
+        moves.push({ spotId: nextSpot.id, type: 'burst', cost });
+        current = nextSpot;
       }
     }
   }

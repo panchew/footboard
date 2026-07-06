@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { chooseCpuAction } from '../src/ai';
 import { continueAfterGoal, endHalf, startSecondHalf } from '../src/flow';
-import { getSpot } from '../src/grid';
+import { getSpot, neighborsByDir } from '../src/grid';
 import { applyMove, finishTurn, getValidMoves } from '../src/moves';
 import { createMatch, getPiece } from '../src/state';
 import type { GameState } from '../src/types';
@@ -112,6 +112,26 @@ describe('tactical CPU', () => {
     expect(done.phase).toBe('GOAL_SCORED');
     expect(done.lastGoalBy).toBe('AWAY');
     expect(done.score.AWAY).toBe(1);
+  });
+
+  it('steps away after winning the ball instead of ping-ponging over the victim', () => {
+    const s = stateWith(
+      [
+        { id: 'victim', team: 'HOME', spotId: 'f-10-4', hasBall: true },
+        { id: 'thief', team: 'AWAY', spotId: 'f-10-3' },
+        { id: 'mate', team: 'AWAY', spotId: 'f-3-3' },
+        { id: 'other', team: 'HOME', spotId: 'f-16-2' },
+      ],
+      { turn: 'AWAY' },
+    );
+    const done = playCpuTurn(s);
+    const carrier = done.pieces.find((p) => p.hasBall)!;
+    expect(carrier.team).toBe('AWAY');
+    // The steal lands adjacent to the victim; the exit step must have
+    // taken the carrier out of the victim's reach before ending the turn.
+    const victimSpot = done.pieces.find((p) => p.id === 'victim')!.spotId;
+    const carrierNeighbors = Object.values(neighborsByDir(carrier.spotId)).map((n) => n.id);
+    expect(carrierNeighbors).not.toContain(victimSpot);
   });
 
   it('resolves pressure on its carrier instead of losing the ball', () => {

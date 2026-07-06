@@ -22,6 +22,7 @@ npm run build      # production build (PWA)
 - Hex-like mesh: 21 rows alternating 10/9 spots; 3 goal spots behind each end row.
 - 11 pieces per side (GK, 4 D, 3 M, 2 F, ST). Kickoff rule: only the ball carrier may make the first move after any kickoff.
 - Moves: **shift** (1 spot), **burst** (2–5 spots straight, Advanced only), **jump** (checkers-style over a piece — only when the ball is involved; the jumper always ends with the ball and may chain jumps).
+- **Exit step**: mid-chain, the dribbler may finish with a single shift that ends the turn — separation from the beaten defender (a jump always lands adjacent). No bursts mid-chain.
 - **Match structure**: 2 halves of real time — half length selectable per match (5/10/15/30/45 min, default 10). Goals restart with a kickoff by the conceding team (formations reset, fatigue carries over); AWAY kicks off the second half; full time decides the result by score. Turn counts are statistics only; halves end when the clock does (`endHalf`, driven by the app layer — the engine stays clock-free).
 - **Stamina (Advanced)**: shift 5 · jump 10 · burst 5+5×step · carrier tax +2 per action with the ball (steals untaxed). Idle recovery +3/turn for your pieces that didn't act; halftime restores 50% of missing stamina; below 25 no bursts; below 10 no jumps; shifts always possible (cost clamps at 0 — no soft-locked pieces).
 - **No own goals**: a carrier cannot enter its own goal mouth; defenders without the ball may still occupy goal spots (goal-line defense).
@@ -40,4 +41,5 @@ All rule numbers live in `packages/engine/src/config.ts` (`DEFAULT_RULES`) for p
 2. ~~Stamina realism: idle recovery, halftime recovery, thresholds, carrier tax~~ ✅ — phase 2 pending: fatigue ceiling (max recoverable stamina erodes with heavy use).
 3. **Substitutions**: bench of 7, max 5 subs in max 3 windows + halftime (free window), a sub action consumes the turn, no re-entry.
 4. **Match stats**: goals, steals, distance covered, stamina spent, possession by turns; stored locally (IndexedDB).
-5. Competitions and online multiplayer: later; the engine is already server-ready.
+5. **Piece identity & traits** (squad configuration): names and shirt numbers per piece; individual traits — e.g. ball retention (how long a carrier withstands pressure before the turnover) vs tackling (how fast an opponent forces it), plus the per-player stamina/recovery rates from the stamina phase-2 plan.
+6. Competitions and online multiplayer: later; the engine is already server-ready.

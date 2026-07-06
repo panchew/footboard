@@ -142,7 +142,7 @@ describe('jump', () => {
 });
 
 describe('jump chains', () => {
-  it('opens a chain instead of ending the turn, restricted to the jumper and further jumps', () => {
+  it('opens a chain instead of ending the turn, restricted to the jumper', () => {
     const s = stateWith([
       { id: 'a', team: 'HOME', spotId: 'f-10-3', hasBall: true },
       { id: 'b', team: 'AWAY', spotId: 'f-10-4' },
@@ -152,13 +152,41 @@ describe('jump chains', () => {
     expect(next.turn).toBe('HOME'); // turn NOT passed yet
     expect(next.jumpChainPieceId).toBe('a');
     expect(getValidMoves(next, 'other')).toEqual([]);
-    // Mid-chain only jumps remain (b is still adjacent, so jumping back is legal — like the prototype).
+    // Mid-chain: further jumps (b is still adjacent, jumping back is legal)
+    // and single-step exit shifts — but never bursts.
     const chainMoves = getValidMoves(next, 'a');
-    expect(chainMoves.every((m) => m.type === 'jump')).toBe(true);
-    expect(chainMoves.map((m) => m.spotId)).toEqual(['f-10-3']);
+    expect(chainMoves.filter((m) => m.type === 'jump').map((m) => m.spotId)).toEqual(['f-10-3']);
+    expect(chainMoves.some((m) => m.type === 'shift')).toBe(true);
+    expect(chainMoves.some((m) => m.type === 'burst')).toBe(false);
     const done = finishTurn(next);
     expect(done.turn).toBe('AWAY');
     expect(done.jumpChainPieceId).toBeNull();
+  });
+
+  it('never offers bursts mid-chain even with full stamina (ADVANCED)', () => {
+    const s = stateWith(
+      [
+        { id: 'a', team: 'HOME', spotId: 'f-10-3', hasBall: true },
+        { id: 'b', team: 'AWAY', spotId: 'f-10-4' },
+      ],
+      { variation: 'ADVANCED' },
+    );
+    const next = applyMove(s, 'a', 'f-10-5')!;
+    expect(getValidMoves(next, 'a').some((m) => m.type === 'burst')).toBe(false);
+  });
+
+  it('the exit step ends the turn and keeps the ball', () => {
+    const s = stateWith([
+      { id: 'a', team: 'HOME', spotId: 'f-10-3', hasBall: true },
+      { id: 'b', team: 'AWAY', spotId: 'f-10-4' },
+    ]);
+    const chained = applyMove(s, 'a', 'f-10-5')!;
+    // Step away from the beaten defender: turn passes, chain closes.
+    const done = applyMove(chained, 'a', 'f-10-6')!;
+    expect(done.turn).toBe('AWAY');
+    expect(done.jumpChainPieceId).toBeNull();
+    expect(done.pieces.find((p) => p.id === 'a')!.hasBall).toBe(true);
+    expect(done.pressuredCarrierId).toBeNull(); // no longer adjacent to b
   });
 
   it('allows chaining a second jump', () => {
@@ -169,7 +197,6 @@ describe('jump chains', () => {
     ]);
     const afterFirst = applyMove(s, 'a', 'f-10-5')!;
     const chained = getValidMoves(afterFirst, 'a');
-    expect(chained.every((m) => m.type === 'jump')).toBe(true);
     expect(chained).toContainEqual({ type: 'jump', spotId: 'f-10-7', jumpedOver: 'c', cost: 0 });
   });
 

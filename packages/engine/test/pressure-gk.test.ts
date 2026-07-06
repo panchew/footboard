@@ -164,6 +164,24 @@ describe('GK box claim', () => {
     expect(holder(next)).toBe('c');
   });
 
+  it('claims when a dribbler exit-steps carelessly within the keeper\'s reach', () => {
+    const s = stateWith(
+      [
+        { id: 'c', team: 'HOME', spotId: 'f-4-4', hasBall: true },
+        { id: 'blocker', team: 'AWAY', spotId: 'f-3-4' },
+        { id: 'gk', team: 'AWAY', spotId: 'f-1-4', isGK: true },
+      ],
+      { turn: 'HOME' },
+    );
+    // Dribble into the box (immune), then exit-step to a spot still
+    // adjacent to the GK: the step spends the immunity, keeper collects.
+    const jumped = applyMove(s, 'c', 'f-2-5')!;
+    expect(holder(jumped)).toBe('c');
+    const stepped = applyMove(jumped, 'c', 'f-2-4')!;
+    expect(holder(stepped)).toBe('gk');
+    expect(stepped.turn).toBe('AWAY');
+  });
+
   it('claims as soon as an immune carrier spends its immunity on a walk', () => {
     const s = stateWith(
       [

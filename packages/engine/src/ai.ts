@@ -45,8 +45,13 @@ const W = {
   PRESSED: 80,
   /** Mild pull forward for supporting outfielders while we attack. */
   TEAM_ADVANCE: 0.5,
-  /** Per point of total squad stamina (ADVANCED): discourages waste. */
-  STAMINA: 0.08,
+  /**
+   * Per point of total squad stamina (ADVANCED). High enough that moves
+   * with no positional gain (e.g. jumping back and forth over the same
+   * opponent) lose on score; low enough that a burst covering real ground
+   * still pays.
+   */
+  STAMINA: 0.25,
   /** Piece dropped below the burst / jump thresholds. */
   TIRED: 5,
   EXHAUSTED: 10,
