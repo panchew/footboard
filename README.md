@@ -24,8 +24,10 @@ npm run build      # production build (PWA)
 - Moves: **shift** (1 spot), **burst** (2–5 spots straight, Advanced only), **jump** (checkers-style over a piece — only when the ball is involved; the jumper always ends with the ball and may chain jumps).
 - **Match structure**: 2 halves × configurable turns per team (menu presets 2×20 / 2×30 / 2×45). Goals restart with a kickoff by the conceding team (formations reset, fatigue carries over); AWAY kicks off the second half; full time decides the result by score.
 - **Stamina (Advanced)**: shift 5 · jump 10 · burst 5+5×step · carrier tax +2 per action with the ball (steals untaxed). Idle recovery +3/turn for your pieces that didn't act; halftime restores 50% of missing stamina; below 25 no bursts; below 10 no jumps; shifts always possible (cost clamps at 0 — no soft-locked pieces).
+- **No own goals**: a carrier cannot enter its own goal mouth; defenders without the ball may still occupy goal spots (goal-line defense).
 - Variations: **Classic** (no stamina economy) / **Advanced** (full economy).
-- Modes: Solo vs CPU (heuristic AI), local hot-seat.
+- Modes: Solo vs CPU, local hot-seat.
+- **CPU**: evaluation-based — every legal action is simulated through the engine and the resulting position is scored (possession, carrier progress, steal threats, defensive pressure/chase/goal-side shape, imminent goals, stamina economy, GK discipline); the best action wins, with a tiny jitter for tie-breaking. It chains dribble-jumps when that clearly beats stopping. Weights live in `packages/engine/src/ai.ts`.
 
 All rule numbers live in `packages/engine/src/config.ts` (`DEFAULT_RULES`) for playtest tuning.
 

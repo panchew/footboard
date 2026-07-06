@@ -193,6 +193,23 @@ describe('scoring', () => {
     expect(next.lastGoalBy).toBe('HOME');
   });
 
+  it('a carrier cannot enter its own goal (no own goals)', () => {
+    // HOME defends the bottom end (row 20); its carrier there gets no goal moves.
+    const s = stateWith([{ id: 'a', team: 'HOME', spotId: 'f-20-4', hasBall: true }]);
+    const targets = getValidMoves(s, 'a').map((m) => m.spotId);
+    expect(targets.some((t) => t.startsWith('gb-'))).toBe(false);
+    // The same spot is a scoring position for AWAY.
+    const away = stateWith([{ id: 'b', team: 'AWAY', spotId: 'f-20-4', hasBall: true }], {
+      turn: 'AWAY',
+    });
+    expect(getValidMoves(away, 'b').some((m) => m.spotId.startsWith('gb-'))).toBe(true);
+  });
+
+  it('a defender without the ball may still occupy its own goal mouth', () => {
+    const s = stateWith([{ id: 'a', team: 'HOME', spotId: 'f-20-4' }]);
+    expect(getValidMoves(s, 'a').some((m) => m.spotId.startsWith('gb-'))).toBe(true);
+  });
+
   it('entering a goal spot without the ball does not score', () => {
     const s = stateWith([{ id: 'a', team: 'HOME', spotId: 'f-0-4' }]);
     const next = applyMove(s, 'a', 'gt-0')!;

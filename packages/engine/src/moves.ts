@@ -79,11 +79,16 @@ export function getValidMoves(state: GameState, pieceId: string): Move[] {
     }
   }
 
-  // Goal entry from the end rows (allowed even mid-chain).
+  // Goal entry from the end rows (allowed even mid-chain). A carrier may
+  // only enter the goal it attacks — no own goals; defenders without the
+  // ball may still occupy goal spots (goal-line defense).
   if (startSpot.row === 0 || startSpot.row === ROWS - 1) {
-    for (const goal of adjacentGoalSpots(startSpot.id)) {
-      if (pieceAtSpot(state, goal.id)) continue;
-      moves.push({ spotId: goal.id, type: 'shift', cost: advanced ? costs.shift + tax : 0 });
+    const ownEndRow = piece.team === 'HOME' ? ROWS - 1 : 0;
+    if (!piece.hasBall || startSpot.row !== ownEndRow) {
+      for (const goal of adjacentGoalSpots(startSpot.id)) {
+        if (pieceAtSpot(state, goal.id)) continue;
+        moves.push({ spotId: goal.id, type: 'shift', cost: advanced ? costs.shift + tax : 0 });
+      }
     }
   }
 

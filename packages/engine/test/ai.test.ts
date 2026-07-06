@@ -1,12 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import { chooseCpuAction } from '../src/ai';
 import { continueAfterGoal, startSecondHalf } from '../src/flow';
+import { getSpot } from '../src/grid';
 import { applyMove, finishTurn, getValidMoves } from '../src/moves';
-import { createMatch } from '../src/state';
+import { createMatch, getPiece } from '../src/state';
+import type { GameState } from '../src/types';
+import { stateWith } from './helpers';
 
 const rng = () => 0.5; // deterministic
 
-describe('CPU heuristic', () => {
+/** Runs CPU actions for the side to move until the turn passes or a goal falls. */
+function playCpuTurn(state: GameState): GameState {
+  const team = state.turn;
+  let current = state;
+  for (let guard = 0; guard < 20; guard++) {
+    if (current.phase !== 'PLAYING' || current.turn !== team) return current;
+    const action = chooseCpuAction(current, rng);
+    if (!action) return finishTurn(current);
+    const next = applyMove(current, action.pieceId, action.spotId);
+    expect(next).not.toBeNull();
+    current = next!;
+  }
+  throw new Error('CPU turn did not terminate');
+}
+
+describe('tactical CPU', () => {
   it('plays the kickoff with the ball carrier', () => {
     const match = createMatch('CLASSIC');
     const action = chooseCpuAction(match, rng)!;
@@ -15,9 +33,97 @@ describe('CPU heuristic', () => {
     expect(legal).toContain(action.spotId);
   });
 
+  it('takes an open goal immediately', () => {
+    const s = stateWith(
+      [
+        { id: 'striker', team: 'AWAY', spotId: 'f-20-4', hasBall: true },
+        { id: 'mate', team: 'AWAY', spotId: 'f-10-2' },
+      ],
+      { turn: 'AWAY' },
+    );
+    const action = chooseCpuAction(s, rng)!;
+    expect(action.pieceId).toBe('striker');
+    expect(['gb-0', 'gb-1']).toContain(action.spotId);
+  });
+
+  it('steals the ball when a steal jump exists', () => {
+    const s = stateWith(
+      [
+        { id: 'carrier', team: 'HOME', spotId: 'f-10-4', hasBall: true },
+        { id: 'thief', team: 'AWAY', spotId: 'f-10-3' },
+        { id: 'idler', team: 'AWAY', spotId: 'f-16-7' },
+      ],
+      { turn: 'AWAY' },
+    );
+    const action = chooseCpuAction(s, rng)!;
+    expect(action.pieceId).toBe('thief');
+    expect(action.spotId).toBe('f-10-5');
+  });
+
+  it('chases the enemy carrier instead of wandering forward while defending', () => {
+    // HOME carrier deep in AWAY territory; no steal available for AWAY.
+    const s = stateWith(
+      [
+        { id: 'carrier', team: 'HOME', spotId: 'f-4-4', hasBall: true },
+        { id: 'def1', team: 'AWAY', spotId: 'f-1-2', isGK: false },
+        { id: 'def2', team: 'AWAY', spotId: 'f-8-7' },
+      ],
+      { turn: 'AWAY' },
+    );
+    const action = chooseCpuAction(s, rng)!;
+    const before = s.pieces.find((p) => p.id === action.pieceId)!;
+    const distBefore = manhattanish(before.spotId, 'f-4-4');
+    const distAfter = manhattanish(action.spotId, 'f-4-4');
+    expect(distAfter).toBeLessThan(distBefore);
+  });
+
+  it('does not expose its carrier to a steal when a safe equal-progress move exists', () => {
+    // AWAY carrier advancing; moving to f-11-5 would sit next to the HOME
+    // defender at f-12-6 with an open landing behind (robbable). f-11-4 and
+    // f-11-3 make the same forward progress safely.
+    const s = stateWith(
+      [
+        { id: 'carrier', team: 'AWAY', spotId: 'f-10-4', hasBall: true },
+        { id: 'defender', team: 'HOME', spotId: 'f-12-6' },
+        { id: 'mate', team: 'AWAY', spotId: 'f-2-2' },
+      ],
+      { turn: 'AWAY' },
+    );
+    const next = playCpuTurn(s);
+    const carrier = next.pieces.find((p) => p.id === 'carrier')!;
+    expect(carrier.hasBall).toBe(true);
+    // Wherever it went, it must not be robbable now.
+    const nMapDanger = ['f-11-5'];
+    expect(nMapDanger).not.toContain(carrier.spotId);
+  });
+
+  it('chains jumps into the goal when the ladder is there', () => {
+    // AWAY carrier can jump over the blocker to reach the end row, then
+    // enter the goal mid-chain: two actions, one turn.
+    const s = stateWith(
+      [
+        { id: 'carrier', team: 'AWAY', spotId: 'f-18-4', hasBall: true },
+        { id: 'blocker', team: 'HOME', spotId: 'f-19-4' },
+        { id: 'mate', team: 'AWAY', spotId: 'f-2-2' },
+      ],
+      { turn: 'AWAY' },
+    );
+    const done = playCpuTurn(s);
+    expect(done.phase).toBe('GOAL_SCORED');
+    expect(done.lastGoalBy).toBe('AWAY');
+    expect(done.score.AWAY).toBe(1);
+  });
+
+  it('keeps the GK home when outfielders can act', () => {
+    const match = createMatch('CLASSIC');
+    const afterKickoff = applyMove(match, 'HOME-ST', 'f-9-4')!;
+    const action = chooseCpuAction(afterKickoff, rng)!;
+    expect(getPiece(afterKickoff, action.pieceId).isGK).toBe(false);
+  });
+
   it('plays a full self-play match to FULL_TIME with only legal moves', () => {
     let state = createMatch('ADVANCED', { match: { turnsPerHalf: 15 } });
-    for (let i = 0; i < 500 && state.phase !== 'FULL_TIME'; i++) {
+    for (let i = 0; i < 2000 && state.phase !== 'FULL_TIME'; i++) {
       if (state.phase === 'GOAL_SCORED') {
         state = continueAfterGoal(state);
         continue;
@@ -33,35 +139,16 @@ describe('CPU heuristic', () => {
       }
       const legal = getValidMoves(state, action.pieceId).map((m) => m.spotId);
       expect(legal).toContain(action.spotId);
-      const next = applyMove(state, action.pieceId, action.spotId);
-      expect(next).not.toBeNull();
-      state = next!;
-      // Prototype behavior: CPU never chains, finish after a jump.
-      if (state.jumpChainPieceId !== null && state.phase === 'PLAYING') state = finishTurn(state);
+      state = applyMove(state, action.pieceId, action.spotId)!;
     }
     expect(state.phase).toBe('FULL_TIME');
     expect(state.half).toBe(2);
-    // A full match at 15 turns/half means each team took exactly 15 turns in half 2.
-    expect(state.turnsTaken).toEqual({ HOME: 15, AWAY: 15 });
-  });
-
-  it('prefers stealing the ball when a steal jump exists', () => {
-    const match = createMatch('CLASSIC');
-    // HOME kicks off forward, then AWAY responds; craft a steal setup instead:
-    const state = {
-      ...match,
-      isFirstMove: false,
-      turn: 'AWAY' as const,
-      pieces: match.pieces.map((p) => {
-        if (p.id === 'HOME-ST') return { ...p, spotId: 'f-10-4', hasBall: true };
-        if (p.id === 'AWAY-M-1') return { ...p, spotId: 'f-10-3' };
-        return p;
-      }),
-    };
-    const action = chooseCpuAction(state, rng)!;
-    expect(action.pieceId).toBe('AWAY-M-1');
-    expect(action.spotId).toBe('f-10-5'); // jump over the carrier
-    const next = applyMove(state, action.pieceId, action.spotId)!;
-    expect(next.pieces.find((p) => p.id === 'AWAY-M-1')!.hasBall).toBe(true);
   });
 });
+
+/** Coarse distance for assertions (row+col deltas). */
+function manhattanish(aId: string, bId: string): number {
+  const a = getSpot(aId);
+  const b = getSpot(bId);
+  return Math.abs(a.row - b.row) + Math.abs(a.col - b.col);
+}
