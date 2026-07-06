@@ -17,17 +17,22 @@ function otherTeam(team: Team): Team {
 }
 
 /**
- * Resumes play after a goal: kickoff by the conceding team — unless the
- * half's turns are exhausted, in which case the goal was the last action
- * and the match moves to HALFTIME / FULL_TIME instead.
+ * Ends the current half — called by the app layer when the half's
+ * real-time clock expires (the engine itself is clock-free). Any open
+ * jump chain is abandoned: the whistle has gone.
  */
+export function endHalf(state: GameState): GameState {
+  if (state.phase !== 'PLAYING') return state;
+  return {
+    ...state,
+    jumpChainPieceId: null,
+    phase: state.half === 1 ? 'HALFTIME' : 'FULL_TIME',
+  };
+}
+
+/** Resumes play after a goal: kickoff by the conceding team. */
 export function continueAfterGoal(state: GameState): GameState {
   if (state.phase !== 'GOAL_SCORED' || state.lastGoalBy === null) return state;
-
-  const n = state.rules.match.turnsPerHalf;
-  if (state.turnsTaken.HOME >= n && state.turnsTaken.AWAY >= n) {
-    return { ...state, phase: state.half === 1 ? 'HALFTIME' : 'FULL_TIME' };
-  }
 
   const conceder = otherTeam(state.lastGoalBy);
   return {

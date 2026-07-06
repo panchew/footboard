@@ -25,9 +25,8 @@ const GameScreen = () => {
   const finishChain = useAppStore((s) => s.finishChain);
   const resumeAfterGoal = useAppStore((s) => s.resumeAfterGoal);
   const beginSecondHalf = useAppStore((s) => s.beginSecondHalf);
-  const timerMode = useAppStore((s) => s.timerMode);
   const turnTimeLeft = useAppStore((s) => s.turnTimeLeft);
-  const clocks = useAppStore((s) => s.clocks);
+  const halfTimeLeft = useAppStore((s) => s.halfTimeLeft);
   const tickTimers = useAppStore((s) => s.tickTimers);
 
   const [zoom, setZoom] = useState(0.6);
@@ -53,16 +52,17 @@ const GameScreen = () => {
     return () => clearTimeout(timer);
   }, [game, isCpuTurn, tryMove, finishChain]);
 
-  // Match timers tick only during open play; overlays pause the clock.
+  // The half clock and turn timer tick only during open play; overlays
+  // (goal, halftime) pause both.
   useEffect(() => {
-    if (!game || game.phase !== 'PLAYING' || timerMode === 'NONE') return;
+    if (!game || game.phase !== 'PLAYING') return;
     const interval = setInterval(() => tickTimers(0.25), 250);
     return () => clearInterval(interval);
-  }, [game, timerMode, tickTimers]);
+  }, [game, tickTimers]);
 
   if (!game) return null;
 
-  const turnNumber = Math.min(game.turnsTaken[game.turn] + 1, game.rules.match.turnsPerHalf);
+  const turnNumber = game.turnsTaken[game.turn] + 1;
   const winner = leader(game);
   const mmss = (s: number) => {
     const t = Math.max(0, Math.ceil(s));
@@ -90,7 +90,7 @@ const GameScreen = () => {
             <p className="mt-1 text-[10px] font-black uppercase text-zinc-500 tracking-tighter">
               {game.isFirstMove
                 ? 'Only ball carrier can move'
-                : `H${game.half} · TURN ${turnNumber}/${game.rules.match.turnsPerHalf} · ${game.score.HOME} - ${game.score.AWAY}`}
+                : `H${game.half} · TURN ${turnNumber} · ${game.score.HOME} - ${game.score.AWAY}`}
               {game.pressuredCarrierId !== null &&
                 game.pieces.find((p) => p.id === game.pressuredCarrierId)?.team === game.turn && (
                   <span className="text-orange-500"> · CARRIER UNDER PRESSURE — ESCAPE OR LOSE IT</span>
@@ -99,38 +99,27 @@ const GameScreen = () => {
           </div>
         </div>
         <div className="flex items-center gap-3">
-          {timerMode === 'TURN' && game.phase === 'PLAYING' && (
-            <div
-              className={`px-4 py-2 rounded-2xl font-mono font-black text-sm border ${
-                turnTimeLeft <= 10
-                  ? 'bg-red-950 border-red-500 text-red-400 animate-pulse'
-                  : 'bg-black/60 border-white/5 text-zinc-300'
-              }`}
-            >
-              ⏳ {Math.max(0, Math.ceil(turnTimeLeft))}s
-            </div>
-          )}
-          {timerMode === 'CLOCK' && (
-            <div className="flex items-center gap-2 font-mono font-black text-xs">
-              <span
-                className={`px-3 py-2 rounded-xl border ${
-                  game.turn === 'HOME'
-                    ? 'bg-blue-950 border-blue-500 text-blue-300'
-                    : 'bg-black/60 border-white/5 text-zinc-500'
+          {game.phase === 'PLAYING' && (
+            <>
+              <div
+                className={`px-4 py-2 rounded-2xl font-mono font-black text-sm border ${
+                  halfTimeLeft <= 60
+                    ? 'bg-orange-950 border-orange-500 text-orange-400'
+                    : 'bg-black/60 border-white/5 text-zinc-300'
                 }`}
               >
-                H {mmss(clocks.HOME)}
-              </span>
-              <span
-                className={`px-3 py-2 rounded-xl border ${
-                  game.turn === 'AWAY'
-                    ? 'bg-red-950 border-red-500 text-red-300'
-                    : 'bg-black/60 border-white/5 text-zinc-500'
+                H{game.half} {mmss(halfTimeLeft)}
+              </div>
+              <div
+                className={`px-4 py-2 rounded-2xl font-mono font-black text-sm border ${
+                  turnTimeLeft <= 5
+                    ? 'bg-red-950 border-red-500 text-red-400 animate-pulse'
+                    : 'bg-black/60 border-white/5 text-zinc-300'
                 }`}
               >
-                A {mmss(clocks.AWAY)}
-              </span>
-            </div>
+                ⏳ {Math.max(0, Math.ceil(turnTimeLeft))}s
+              </div>
+            </>
           )}
           {inChain && !isCpuTurn && (
             <button

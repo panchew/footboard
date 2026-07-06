@@ -181,9 +181,9 @@ function completeTurn(
   const pressuredCarrierId =
     carrier && adjacentOpponents(next, carrier).length > 0 ? carrier.id : null;
 
+  // Turn counts are pure statistics now: halves end by the real-time
+  // clock (the app layer calls endHalf), never by turn exhaustion.
   const turnsTaken = { ...state.turnsTaken, [mover]: state.turnsTaken[mover] + 1 };
-  const n = state.rules.match.turnsPerHalf;
-  const halfOver = turnsTaken.HOME >= n && turnsTaken.AWAY >= n;
 
   return {
     pieces: next,
@@ -192,7 +192,7 @@ function completeTurn(
     jumpChainPieceId: null,
     pressuredCarrierId,
     dribbleImmuneCarrierId: immune,
-    phase: halfOver ? (state.half === 1 ? 'HALFTIME' : 'FULL_TIME') : 'PLAYING',
+    phase: 'PLAYING',
   };
 }
 

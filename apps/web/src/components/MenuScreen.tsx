@@ -1,19 +1,13 @@
 import { Cpu, Hourglass, Timer, Trophy, Users, Zap } from 'lucide-react';
-import { CLOCK_SECONDS, MATCH_LENGTHS, TURN_SECONDS, useAppStore, type TimerMode } from '../store';
-
-const TIMER_MODES: Array<{ mode: TimerMode; label: string; hint: string }> = [
-  { mode: 'NONE', label: 'No timer', hint: 'Relaxed' },
-  { mode: 'TURN', label: 'Turn timer', hint: `${TURN_SECONDS}s or skip` },
-  { mode: 'CLOCK', label: 'Chess clock', hint: `${CLOCK_SECONDS / 60}min, flag = loss` },
-];
+import { HALF_LENGTH_OPTIONS, TURN_TIMER_OPTIONS, useAppStore } from '../store';
 
 const MenuScreen = () => {
   const variation = useAppStore((s) => s.variation);
   const selectVariation = useAppStore((s) => s.selectVariation);
-  const turnsPerHalf = useAppStore((s) => s.turnsPerHalf);
-  const selectLength = useAppStore((s) => s.selectLength);
-  const timerMode = useAppStore((s) => s.timerMode);
-  const selectTimerMode = useAppStore((s) => s.selectTimerMode);
+  const halfMinutes = useAppStore((s) => s.halfMinutes);
+  const selectHalfLength = useAppStore((s) => s.selectHalfLength);
+  const turnSeconds = useAppStore((s) => s.turnSeconds);
+  const selectTurnSeconds = useAppStore((s) => s.selectTurnSeconds);
   const startMatch = useAppStore((s) => s.startMatch);
 
   return (
@@ -61,21 +55,20 @@ const MenuScreen = () => {
         {variation && (
           <div className="pt-6 border-t border-white/10 space-y-3">
             <p className="text-[10px] uppercase font-black text-zinc-500 tracking-widest flex items-center justify-center gap-2">
-              <Timer size={12} /> Match length (turns per half)
+              <Hourglass size={12} /> Half length (minutes)
             </p>
-            <div className="grid grid-cols-3 gap-3">
-              {MATCH_LENGTHS.map((l) => (
+            <div className="grid grid-cols-5 gap-2">
+              {HALF_LENGTH_OPTIONS.map((m) => (
                 <button
-                  key={l.turnsPerHalf}
-                  onClick={() => selectLength(l.turnsPerHalf)}
-                  className={`p-3 rounded-xl border text-xs font-black uppercase transition-all ${
-                    turnsPerHalf === l.turnsPerHalf
+                  key={m}
+                  onClick={() => selectHalfLength(m)}
+                  className={`p-3 rounded-xl border text-sm font-black transition-all ${
+                    halfMinutes === m
                       ? 'bg-green-600 border-green-400 text-white'
                       : 'bg-zinc-800/50 border-white/5 text-zinc-400'
                   }`}
                 >
-                  {l.label}
-                  <span className="block text-[10px] font-mono opacity-70">2×{l.turnsPerHalf}</span>
+                  {m}′
                 </button>
               ))}
             </div>
@@ -84,21 +77,20 @@ const MenuScreen = () => {
         {variation && (
           <div className="space-y-3">
             <p className="text-[10px] uppercase font-black text-zinc-500 tracking-widest flex items-center justify-center gap-2">
-              <Hourglass size={12} /> Time control
+              <Timer size={12} /> Turn timer (seconds)
             </p>
-            <div className="grid grid-cols-3 gap-3">
-              {TIMER_MODES.map((t) => (
+            <div className="grid grid-cols-4 gap-2">
+              {TURN_TIMER_OPTIONS.map((sec) => (
                 <button
-                  key={t.mode}
-                  onClick={() => selectTimerMode(t.mode)}
-                  className={`p-3 rounded-xl border text-xs font-black uppercase transition-all ${
-                    timerMode === t.mode
+                  key={sec}
+                  onClick={() => selectTurnSeconds(sec)}
+                  className={`p-3 rounded-xl border text-sm font-black transition-all ${
+                    turnSeconds === sec
                       ? 'bg-blue-600 border-blue-400 text-white'
                       : 'bg-zinc-800/50 border-white/5 text-zinc-400'
                   }`}
                 >
-                  {t.label}
-                  <span className="block text-[10px] font-mono opacity-70 normal-case">{t.hint}</span>
+                  {sec}s
                 </button>
               ))}
             </div>

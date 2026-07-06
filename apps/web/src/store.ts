@@ -2,8 +2,8 @@ import {
   applyMove,
   continueAfterGoal,
   createMatch,
+  endHalf,
   finishTurn,
-  forfeitMatch,
   startSecondHalf,
   type GameState,
   type Team,
@@ -13,32 +13,31 @@ import { create } from 'zustand';
 
 export type GameMode = 'CPU' | 'LOCAL';
 
-export type TimerMode = 'NONE' | 'TURN' | 'CLOCK';
-
-export const MATCH_LENGTHS = [
-  { label: 'Short', turnsPerHalf: 20 },
-  { label: 'Standard', turnsPerHalf: 30 },
-  { label: 'Long', turnsPerHalf: 45 },
-] as const;
-
-/** Timer defaults (app-layer concern; the engine stays clock-free). */
-export const TURN_SECONDS = 30;
-export const CLOCK_SECONDS = 600;
+/**
+ * Match timing (app-layer concern; the engine stays clock-free): halves
+ * last a chosen number of real minutes, and an always-on turn timer keeps
+ * the pace — running out of turn time skips the turn, so stalling to burn
+ * the half clock never pays.
+ */
+export const HALF_LENGTH_OPTIONS = [5, 10, 15, 30, 45] as const; // minutes
+export const TURN_TIMER_OPTIONS = [5, 10, 15, 30] as const; // seconds
+export const DEFAULT_HALF_MINUTES = 10;
+export const DEFAULT_TURN_SECONDS = 15;
 
 interface AppStore {
   screen: 'MENU' | 'GAME';
   variation: Variation | null;
   gameMode: GameMode | null;
-  turnsPerHalf: number;
-  timerMode: TimerMode;
+  halfMinutes: number;
+  turnSeconds: number;
   game: GameState | null;
-  /** Seconds left in the current turn (TURN mode). */
+  /** Seconds left in the current half. */
+  halfTimeLeft: number;
+  /** Seconds left in the current turn. */
   turnTimeLeft: number;
-  /** Whole-match chess clocks in seconds (CLOCK mode). */
-  clocks: Record<Team, number>;
   selectVariation: (v: Variation) => void;
-  selectLength: (turnsPerHalf: number) => void;
-  selectTimerMode: (mode: TimerMode) => void;
+  selectHalfLength: (minutes: number) => void;
+  selectTurnSeconds: (seconds: number) => void;
   startMatch: (mode: GameMode) => void;
   backToMenu: () => void;
   /** Attempts a move; returns false if illegal (drop snaps back). */
@@ -49,42 +48,42 @@ interface AppStore {
    * it is still that team's turn.
    */
   finishChain: (asTeam: Team) => void;
-  /** Kickoff after a goal (or into halftime/full time if turns ran out). */
+  /** Kickoff after a goal. */
   resumeAfterGoal: () => void;
   beginSecondHalf: () => void;
-  /** Advances the clocks by dt seconds; skips the turn / forfeits on expiry. */
+  /** Advances both clocks by dt seconds; skips the turn / ends the half on expiry. */
   tickTimers: (dt: number) => void;
 }
 
 export const useAppStore = create<AppStore>((set, get) => {
   /** Every game transition resets the per-turn countdown. */
-  const setGame = (game: GameState | null) => set({ game, turnTimeLeft: TURN_SECONDS });
+  const setGame = (game: GameState | null) => set({ game, turnTimeLeft: get().turnSeconds });
 
   return {
     screen: 'MENU',
     variation: null,
     gameMode: null,
-    turnsPerHalf: 30,
-    timerMode: 'NONE',
+    halfMinutes: DEFAULT_HALF_MINUTES,
+    turnSeconds: DEFAULT_TURN_SECONDS,
     game: null,
-    turnTimeLeft: TURN_SECONDS,
-    clocks: { HOME: CLOCK_SECONDS, AWAY: CLOCK_SECONDS },
+    halfTimeLeft: DEFAULT_HALF_MINUTES * 60,
+    turnTimeLeft: DEFAULT_TURN_SECONDS,
 
     selectVariation: (variation) => set({ variation }),
 
-    selectLength: (turnsPerHalf) => set({ turnsPerHalf }),
+    selectHalfLength: (halfMinutes) => set({ halfMinutes }),
 
-    selectTimerMode: (timerMode) => set({ timerMode }),
+    selectTurnSeconds: (turnSeconds) => set({ turnSeconds }),
 
     startMatch: (mode) => {
-      const { variation, turnsPerHalf } = get();
+      const { variation, halfMinutes, turnSeconds } = get();
       if (!variation) return;
       set({
         screen: 'GAME',
         gameMode: mode,
-        game: createMatch(variation, { match: { turnsPerHalf } }),
-        turnTimeLeft: TURN_SECONDS,
-        clocks: { HOME: CLOCK_SECONDS, AWAY: CLOCK_SECONDS },
+        game: createMatch(variation),
+        halfTimeLeft: halfMinutes * 60,
+        turnTimeLeft: turnSeconds,
       });
     },
 
@@ -112,34 +111,31 @@ export const useAppStore = create<AppStore>((set, get) => {
     },
 
     beginSecondHalf: () => {
-      const { game } = get();
+      const { game, halfMinutes } = get();
       if (!game) return;
       setGame(startSecondHalf(game));
+      set({ halfTimeLeft: halfMinutes * 60 });
     },
 
     tickTimers: (dt) => {
-      const { game, timerMode, turnTimeLeft, clocks } = get();
-      if (!game || game.phase !== 'PLAYING' || timerMode === 'NONE') return;
+      const { game, halfTimeLeft, turnTimeLeft } = get();
+      if (!game || game.phase !== 'PLAYING') return;
 
-      if (timerMode === 'TURN') {
-        const left = turnTimeLeft - dt;
-        if (left <= 0) {
-          // Time's up: the turn is lost (also closes an open jump chain).
-          setGame(finishTurn(game));
-        } else {
-          set({ turnTimeLeft: left });
-        }
+      // Half clock first: the whistle overrides everything.
+      const halfLeft = halfTimeLeft - dt;
+      if (halfLeft <= 0) {
+        set({ halfTimeLeft: 0 });
+        setGame(endHalf(game));
         return;
       }
+      set({ halfTimeLeft: halfLeft });
 
-      // CLOCK: the active team's clock runs; flag fall loses the match.
-      const team = game.turn;
-      const left = clocks[team] - dt;
-      if (left <= 0) {
-        set({ clocks: { ...clocks, [team]: 0 } });
-        setGame(forfeitMatch(game, team));
+      // Turn timer: time out and the turn is lost (open chains close).
+      const turnLeft = turnTimeLeft - dt;
+      if (turnLeft <= 0) {
+        setGame(finishTurn(game));
       } else {
-        set({ clocks: { ...clocks, [team]: left } });
+        set({ turnTimeLeft: turnLeft });
       }
     },
   };

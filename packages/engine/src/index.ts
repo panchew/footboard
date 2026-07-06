@@ -22,5 +22,5 @@ export {
   ballCarrier,
 } from './state';
 export { getValidMoves, applyMove, finishTurn } from './moves';
-export { continueAfterGoal, startSecondHalf, forfeitMatch, leader } from './flow';
+export { continueAfterGoal, startSecondHalf, endHalf, forfeitMatch, leader } from './flow';
 export { chooseCpuAction, type CpuAction } from './ai';

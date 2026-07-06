@@ -4,10 +4,6 @@
  * match structure and stamina recovery follow the spec agreed 2026-07-03.
  */
 export interface RulesConfig {
-  match: {
-    /** Completed turns per team per half. A turn = one action by one team. */
-    turnsPerHalf: number;
-  };
   costs: {
     shift: number;
     jump: number;
@@ -35,9 +31,6 @@ export interface RulesConfig {
 }
 
 export const DEFAULT_RULES: RulesConfig = {
-  match: {
-    turnsPerHalf: 30,
-  },
   costs: {
     shift: 5,
     jump: 10,
@@ -63,7 +56,6 @@ export function mergeRules(overrides?: {
 }): RulesConfig {
   if (!overrides) return DEFAULT_RULES;
   return {
-    match: { ...DEFAULT_RULES.match, ...overrides.match },
     costs: { ...DEFAULT_RULES.costs, ...overrides.costs },
     burst: { ...DEFAULT_RULES.burst, ...overrides.burst },
     stamina: { ...DEFAULT_RULES.stamina, ...overrides.stamina },

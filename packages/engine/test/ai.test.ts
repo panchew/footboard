@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { chooseCpuAction } from '../src/ai';
-import { continueAfterGoal, startSecondHalf } from '../src/flow';
+import { continueAfterGoal, endHalf, startSecondHalf } from '../src/flow';
 import { getSpot } from '../src/grid';
 import { applyMove, finishTurn, getValidMoves } from '../src/moves';
 import { createMatch, getPiece } from '../src/state';
@@ -136,24 +136,35 @@ describe('tactical CPU', () => {
   });
 
   it('plays a full self-play match to FULL_TIME with only legal moves', () => {
-    let state = createMatch('ADVANCED', { match: { turnsPerHalf: 15 } });
-    for (let i = 0; i < 2000 && state.phase !== 'FULL_TIME'; i++) {
-      if (state.phase === 'GOAL_SCORED') {
-        state = continueAfterGoal(state);
-        continue;
+    // Halves end by the app clock; here the "clock" blows the whistle
+    // after a fixed number of completed turns per half.
+    let state = createMatch('ADVANCED');
+    for (let half = 0; half < 2; half++) {
+      let actions = 0;
+      while (state.phase !== 'HALFTIME' && actions < 400) {
+        if (state.phase === 'GOAL_SCORED') {
+          state = continueAfterGoal(state);
+          continue;
+        }
+        const totalTurns = state.turnsTaken.HOME + state.turnsTaken.AWAY;
+        if (totalTurns >= 60) {
+          state = endHalf(state);
+          break;
+        }
+        const action = chooseCpuAction(state, rng);
+        if (!action) {
+          state = finishTurn(state);
+          continue;
+        }
+        const legal = getValidMoves(state, action.pieceId).map((m) => m.spotId);
+        expect(legal).toContain(action.spotId);
+        state = applyMove(state, action.pieceId, action.spotId)!;
+        actions++;
       }
-      if (state.phase === 'HALFTIME') {
+      if (half === 0) {
+        expect(state.phase).toBe('HALFTIME');
         state = startSecondHalf(state);
-        continue;
       }
-      const action = chooseCpuAction(state, rng);
-      if (!action) {
-        state = finishTurn(state);
-        continue;
-      }
-      const legal = getValidMoves(state, action.pieceId).map((m) => m.spotId);
-      expect(legal).toContain(action.spotId);
-      state = applyMove(state, action.pieceId, action.spotId)!;
     }
     expect(state.phase).toBe('FULL_TIME');
     expect(state.half).toBe(2);

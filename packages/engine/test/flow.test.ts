@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { continueAfterGoal, leader, startSecondHalf } from '../src/flow';
+import { continueAfterGoal, endHalf, leader, startSecondHalf } from '../src/flow';
 import { applyMove, finishTurn, getValidMoves } from '../src/moves';
 import { createMatch } from '../src/state';
 import { stateWith } from './helpers';
@@ -27,31 +27,37 @@ describe('turn counting and halves', () => {
     expect(done.turnsTaken.HOME).toBe(1);
   });
 
-  it('reaches HALFTIME when both teams exhaust their turns in half 1', () => {
+  it('turn exhaustion never ends a half — only the clock (endHalf) does', () => {
     const s = stateWith(
       [
         { id: 'a', team: 'HOME', spotId: 'f-10-4' },
         { id: 'b', team: 'AWAY', spotId: 'f-5-4' },
       ],
-      { rules: { match: { turnsPerHalf: 1 } } },
+      { turnsTaken: { HOME: 500, AWAY: 500 } },
     );
-    const afterHome = applyMove(s, 'a', 'f-10-5')!;
-    expect(afterHome.phase).toBe('PLAYING');
-    const afterAway = applyMove(afterHome, 'b', 'f-5-5')!;
-    expect(afterAway.phase).toBe('HALFTIME');
+    expect(applyMove(s, 'a', 'f-10-5')!.phase).toBe('PLAYING');
   });
 
-  it('reaches FULL_TIME at the end of half 2 and reports the leader', () => {
-    const s = stateWith(
-      [
-        { id: 'a', team: 'HOME', spotId: 'f-10-4' },
-        { id: 'b', team: 'AWAY', spotId: 'f-5-4' },
-      ],
-      { rules: { match: { turnsPerHalf: 1 } }, half: 2, score: { HOME: 2, AWAY: 1 } },
-    );
-    const done = applyMove(applyMove(s, 'a', 'f-10-5')!, 'b', 'f-5-5')!;
+  it('endHalf moves half 1 to HALFTIME and half 2 to FULL_TIME, abandoning open chains', () => {
+    const h1 = stateWith([{ id: 'a', team: 'HOME', spotId: 'f-10-4', hasBall: true }], {
+      jumpChainPieceId: 'a',
+    });
+    const halftime = endHalf(h1);
+    expect(halftime.phase).toBe('HALFTIME');
+    expect(halftime.jumpChainPieceId).toBeNull();
+
+    const h2 = stateWith([{ id: 'a', team: 'HOME', spotId: 'f-10-4' }], {
+      half: 2,
+      score: { HOME: 2, AWAY: 1 },
+    });
+    const done = endHalf(h2);
     expect(done.phase).toBe('FULL_TIME');
     expect(leader(done)).toBe('HOME');
+  });
+
+  it('endHalf is a no-op outside open play', () => {
+    const s = stateWith([{ id: 'a', team: 'HOME', spotId: 'f-10-4' }], { phase: 'GOAL_SCORED' });
+    expect(endHalf(s)).toBe(s);
   });
 
   it('no moves are legal outside PLAYING', () => {
@@ -103,15 +109,6 @@ describe('kickoff after a goal', () => {
     expect(resumed.pieces.find((p) => p.id === 'AWAY-GK')!.stamina).toBe(61);
   });
 
-  it('goes to HALFTIME instead of a kickoff when the goal used the half\'s last turn', () => {
-    const s = stateWith(
-      [{ id: 'a', team: 'AWAY', spotId: 'f-20-4', hasBall: true }],
-      { rules: { match: { turnsPerHalf: 1 } }, turn: 'AWAY', turnsTaken: { HOME: 1, AWAY: 0 } },
-    );
-    const goal = applyMove(s, 'a', 'gb-0')!;
-    expect(goal.phase).toBe('GOAL_SCORED');
-    expect(continueAfterGoal(goal).phase).toBe('HALFTIME');
-  });
 });
 
 describe('second half', () => {
