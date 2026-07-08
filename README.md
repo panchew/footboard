@@ -21,13 +21,15 @@ npm run build      # production build (PWA)
 
 - Hex-like mesh: 21 rows alternating 10/9 spots; 3 goal spots behind each end row.
 - 11 pieces per side (GK, 4 D, 3 M, 2 F, ST). Kickoff rule: only the ball carrier may make the first move after any kickoff.
-- Moves: **shift** (1 spot), **burst** (2–5 spots straight, Advanced only), **jump** (checkers-style over a piece — only when the ball is involved; the jumper always ends with the ball and may chain jumps).
+- Moves: **shift** (1 spot), **burst** (2–5 spots straight, Advanced only), **jump** (checkers-style over a piece — only when the ball is involved; the jumper always ends with the ball and may chain jumps). A jump can't dribble the same opponent twice in one chain (no back-and-forth oscillation).
 - **Exit step**: mid-chain, the dribbler may finish with a single shift that ends the turn — separation from the beaten defender (a jump always lands adjacent). No bursts mid-chain.
+- **Dribble into goal**: a carrier may jump an opponent standing on the goal line it attacks, landing in the aligned open goal spot (scores) — beating the last defender or keeper.
 - **Match structure**: 2 halves of real time — half length selectable per match (5/10/15/30/45 min, default 10). Goals restart with a kickoff by the conceding team (formations reset, fatigue carries over); AWAY kicks off the second half; full time decides the result by score. Turn counts are statistics only; halves end when the clock does (`endHalf`, driven by the app layer — the engine stays clock-free).
 - **Stamina (Advanced)**: shift 5 · jump 10 · burst 5+5×step · carrier tax +2 per action with the ball (steals untaxed). Idle recovery +3/turn for your pieces that didn't act; halftime restores 50% of missing stamina; below 25 no bursts; below 10 no jumps; shifts always possible (cost clamps at 0 — no soft-locked pieces).
 - **No own goals**: a carrier cannot enter its own goal mouth; defenders without the ball may still occupy goal spots (goal-line defense).
 - **Pressure turnover**: a carrier that ends a turn adjacent to an opponent is marked (orange ring); if its team's next turn also ends under pressure, the ball flips to the presser. A dribble jump buys an exemption for that turn — but standing still afterwards spends it. The enemy GK collects preferentially inside his box.
 - **GK box claim**: an enemy GK adjacent to the carrier inside his own penalty box takes the ball immediately — unless the carrier arrived with a dribble jump (immunity lasts until the carrier's next non-jump action or a full turn standing still).
+- **Goalkeepers stay in their box**: a GK's moves are confined to its own penalty area — no roaming upfield.
 - **Turn timer** (always on, selectable 5/10/15/30 s, default 15): miss your window and the turn is skipped — so stalling to burn the half clock never pays. (`forfeitMatch` remains in the engine for future resign/online use.)
 - Variations: **Classic** (no stamina economy) / **Advanced** (full economy).
 - Modes: Solo vs CPU, local hot-seat.

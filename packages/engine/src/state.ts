@@ -51,6 +51,7 @@ export function createMatch(variation: Variation, overrides?: RulesOverrides): G
     turnsTaken: { HOME: 0, AWAY: 0 },
     isFirstMove: true,
     jumpChainPieceId: null,
+    chainJumpedIds: [],
     pressuredCarrierId: null,
     dribbleImmuneCarrierId: null,
     forfeitedBy: null,

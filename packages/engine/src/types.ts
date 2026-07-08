@@ -65,6 +65,12 @@ export interface GameState {
    */
   jumpChainPieceId: string | null;
   /**
+   * Pieces already jumped during the current chain. A carrier cannot jump
+   * the same opponent twice in one chain — prevents back-and-forth
+   * oscillation over the same piece. Empty outside a chain.
+   */
+  chainJumpedIds: string[];
+  /**
    * Carrier that ended the last turn adjacent to an opponent. If its team's
    * next turn also ends under pressure (and it is not dribble-immune), the
    * ball flips to the presser — nobody holds the ball forever while marked.

@@ -152,10 +152,10 @@ describe('jump chains', () => {
     expect(next.turn).toBe('HOME'); // turn NOT passed yet
     expect(next.jumpChainPieceId).toBe('a');
     expect(getValidMoves(next, 'other')).toEqual([]);
-    // Mid-chain: further jumps (b is still adjacent, jumping back is legal)
-    // and single-step exit shifts — but never bursts.
+    // Mid-chain: single-step exit shifts, but no bursts and no jumping back
+    // over b (already dribbled this chain — anti-oscillation).
     const chainMoves = getValidMoves(next, 'a');
-    expect(chainMoves.filter((m) => m.type === 'jump').map((m) => m.spotId)).toEqual(['f-10-3']);
+    expect(chainMoves.some((m) => m.type === 'jump')).toBe(false);
     expect(chainMoves.some((m) => m.type === 'shift')).toBe(true);
     expect(chainMoves.some((m) => m.type === 'burst')).toBe(false);
     const done = finishTurn(next);
@@ -242,6 +242,40 @@ describe('scoring', () => {
     const next = applyMove(s, 'a', 'gt-0')!;
     expect(next.phase).toBe('PLAYING');
     expect(next.score.HOME).toBe(0);
+  });
+
+  it('dribbles into the goal past a keeper standing on the goal line', () => {
+    // AWAY attacks the bottom line (row 20). Carrier on f-19-4 with the
+    // keeper parked on the goal line at f-20-4 (its DL neighbor). A normal
+    // jump would land at row 21 (off-board), so beating the keeper becomes
+    // a dribble straight into the aligned goal spot.
+    const s = stateWith(
+      [
+        { id: 'c', team: 'AWAY', spotId: 'f-19-4', hasBall: true },
+        { id: 'd', team: 'HOME', spotId: 'f-20-4', isGK: true },
+      ],
+      { turn: 'AWAY' },
+    );
+    const goalJump = getValidMoves(s, 'c').find(
+      (m) => m.type === 'jump' && m.spotId.startsWith('gb-'),
+    );
+    expect(goalJump).toBeDefined();
+    const scored = applyMove(s, 'c', goalJump!.spotId)!;
+    expect(scored.phase).toBe('GOAL_SCORED');
+    expect(scored.lastGoalBy).toBe('AWAY');
+  });
+
+  it('cannot dribble into the goal when that goal spot is occupied', () => {
+    const s = stateWith(
+      [
+        { id: 'c', team: 'AWAY', spotId: 'f-19-4', hasBall: true },
+        { id: 'd', team: 'HOME', spotId: 'f-20-4' },
+        { id: 'block', team: 'HOME', spotId: 'gb-0' },
+      ],
+      { turn: 'AWAY' },
+    );
+    const goalJump = getValidMoves(s, 'c').find((m) => m.spotId === 'gb-0');
+    expect(goalJump).toBeUndefined();
   });
 
   it('no moves are legal after a goal', () => {

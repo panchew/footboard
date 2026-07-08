@@ -134,6 +134,33 @@ describe('tactical CPU', () => {
     expect(carrierNeighbors).not.toContain(victimSpot);
   });
 
+  it('never jumps the same opponent twice in a chain (no oscillation)', () => {
+    // Whatever chain the CPU builds, no piece is dribbled more than once.
+    let state = createMatch('ADVANCED');
+    for (let i = 0; i < 400 && state.phase !== 'HALFTIME'; i++) {
+      if (state.phase === 'GOAL_SCORED') {
+        state = continueAfterGoal(state);
+        continue;
+      }
+      const totalTurns = state.turnsTaken.HOME + state.turnsTaken.AWAY;
+      if (totalTurns >= 80) break;
+      const action = chooseCpuAction(state, rng);
+      if (!action) {
+        state = finishTurn(state);
+        continue;
+      }
+      const seenBefore = [...state.chainJumpedIds];
+      state = applyMove(state, action.pieceId, action.spotId)!;
+      // The chain's jumped list must never contain a duplicate.
+      const unique = new Set(state.chainJumpedIds);
+      expect(unique.size).toBe(state.chainJumpedIds.length);
+      // And it only ever grows within a chain or resets to empty.
+      if (state.chainJumpedIds.length > seenBefore.length) {
+        expect(state.chainJumpedIds.slice(0, seenBefore.length)).toEqual(seenBefore);
+      }
+    }
+  });
+
   it('resolves pressure on its carrier instead of losing the ball', () => {
     // CPU carrier is marked pressured; standing still would flip the ball.
     const s = stateWith(

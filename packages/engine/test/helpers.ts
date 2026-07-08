@@ -18,6 +18,7 @@ export interface TestStateOpts
       | 'turn'
       | 'isFirstMove'
       | 'jumpChainPieceId'
+      | 'chainJumpedIds'
       | 'half'
       | 'turnsTaken'
       | 'score'
@@ -49,6 +50,7 @@ export function stateWith(pieces: TestPiece[], opts: TestStateOpts = {}): GameSt
     turnsTaken: opts.turnsTaken ?? { HOME: 0, AWAY: 0 },
     isFirstMove: opts.isFirstMove ?? false,
     jumpChainPieceId: opts.jumpChainPieceId ?? null,
+    chainJumpedIds: opts.chainJumpedIds ?? [],
     pressuredCarrierId: opts.pressuredCarrierId ?? null,
     dribbleImmuneCarrierId: opts.dribbleImmuneCarrierId ?? null,
     forfeitedBy: opts.forfeitedBy ?? null,

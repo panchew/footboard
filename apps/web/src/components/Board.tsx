@@ -1,10 +1,12 @@
 import {
+  adjacentGoalSpots,
   allEdges,
   getSpot,
   getValidMoves,
   GRID,
   type GameState,
   type Piece,
+  type Spot,
 } from '@footboard/engine';
 import { useMemo, useRef, useState } from 'react';
 import {
@@ -41,6 +43,16 @@ const Board = ({ game, humanTurn, showCoords, zoom, onMove }: BoardProps) => {
   const [hoveredSpotId, setHoveredSpotId] = useState<string | null>(null);
 
   const edges = useMemo(() => allEdges(), []);
+  // Connectors from each goal-line gate cell to the goal spots it feeds,
+  // so the goal cells read as reachable extensions of the pitch.
+  const goalLinks = useMemo(() => {
+    const links: Array<[Spot, Spot]> = [];
+    for (const s of GRID) {
+      if (s.type !== 'gate') continue;
+      for (const goal of adjacentGoalSpots(s.id)) links.push([s, goal]);
+    }
+    return links;
+  }, []);
   const advanced = game.variation === 'ADVANCED';
 
   const validMoves = useMemo(
@@ -154,10 +166,12 @@ const Board = ({ game, humanTurn, showCoords, zoom, onMove }: BoardProps) => {
             stroke="white"
             strokeWidth="6"
           />
+          {/* Goal mouth spans the gate cells (cols 3-6); posts sit in the
+              gaps outside them (cols 2.5 and 6.5), not on a cell. */}
           <rect
-            x={PITCH_X + 3 * H_SPACING}
+            x={PITCH_X + 2.5 * H_SPACING}
             y={PITCH_Y - V_SPACING * 1.5}
-            width={3 * H_SPACING}
+            width={4 * H_SPACING}
             height={V_SPACING * 1.5}
             fill="url(#goalNet)"
             stroke="white"
@@ -165,9 +179,9 @@ const Board = ({ game, humanTurn, showCoords, zoom, onMove }: BoardProps) => {
             strokeDasharray="5 2"
           />
           <rect
-            x={PITCH_X + 3 * H_SPACING}
+            x={PITCH_X + 2.5 * H_SPACING}
             y={PITCH_Y + FIELD_H}
-            width={3 * H_SPACING}
+            width={4 * H_SPACING}
             height={V_SPACING * 1.5}
             fill="url(#goalNet)"
             stroke="white"
@@ -180,6 +194,14 @@ const Board = ({ game, humanTurn, showCoords, zoom, onMove }: BoardProps) => {
               const pa = spotXY(a);
               const pb = spotXY(b);
               return <line key={`${a.id}-${b.id}`} x1={pa.x} y1={pa.y} x2={pb.x} y2={pb.y} />;
+            })}
+          </g>
+
+          <g stroke={COLORS.spotGoal} strokeOpacity={0.5} strokeWidth="2">
+            {goalLinks.map(([a, b]) => {
+              const pa = spotXY(a);
+              const pb = spotXY(b);
+              return <line key={`gl-${a.id}-${b.id}`} x1={pa.x} y1={pa.y} x2={pb.x} y2={pb.y} />;
             })}
           </g>
 

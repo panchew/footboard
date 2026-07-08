@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { forfeitMatch, leader } from '../src/flow';
 import { inDefensiveBox } from '../src/grid';
-import { applyMove, finishTurn } from '../src/moves';
+import { applyMove, finishTurn, getValidMoves } from '../src/moves';
 import { stateWith } from './helpers';
 
 const holder = (s: { pieces: Array<{ id: string; hasBall: boolean }> }) =>
@@ -152,15 +152,17 @@ describe('GK box claim', () => {
     expect(holder(next)).toBe('c');
   });
 
-  it('does not claim outside the box', () => {
+  it('does not claim a carrier adjacent to the keeper but outside the box', () => {
+    // GK sits at the box edge (row 3, in box); carrier shifts alongside it
+    // at row 4 (outside AWAY's box) — no claim.
     const s = stateWith(
       [
         { id: 'c', team: 'HOME', spotId: 'f-5-5', hasBall: true },
-        { id: 'gk', team: 'AWAY', spotId: 'f-4-4', isGK: true },
+        { id: 'gk', team: 'AWAY', spotId: 'f-3-4', isGK: true },
       ],
-      { turn: 'AWAY' },
+      { turn: 'HOME' },
     );
-    const next = applyMove(s, 'gk', 'f-4-5')!;
+    const next = applyMove(s, 'c', 'f-4-5')!; // UL of f-5-5, adjacent to gk, row 4
     expect(holder(next)).toBe('c');
   });
 
@@ -192,6 +194,28 @@ describe('GK box claim', () => {
     );
     const next = applyMove(s, 'c', 'f-2-4')!; // shift, still adjacent, in box
     expect(holder(next)).toBe('gk');
+  });
+});
+
+describe('goalkeeper confinement', () => {
+  it('a GK cannot move out of its own box', () => {
+    // AWAY GK at the front edge of its box (row 3). Row 4 is outside.
+    const s = stateWith([{ id: 'gk', team: 'AWAY', spotId: 'f-3-4', isGK: true }], {
+      turn: 'AWAY',
+    });
+    const targets = getValidMoves(s, 'gk').map((m) => m.spotId);
+    expect(targets.length).toBeGreaterThan(0);
+    expect(targets.every((t) => inDefensiveBox(t, 'AWAY'))).toBe(true);
+    expect(targets).not.toContain('f-4-4'); // forward, out of the box
+  });
+
+  it('a GK can still shuffle within its box to close down', () => {
+    const s = stateWith([{ id: 'gk', team: 'HOME', spotId: 'f-19-4', isGK: true }], {
+      turn: 'HOME',
+    });
+    const targets = getValidMoves(s, 'gk').map((m) => m.spotId);
+    expect(targets).toContain('f-19-3');
+    expect(targets).toContain('f-19-5');
   });
 });
 

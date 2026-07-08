@@ -42,6 +42,7 @@ export function continueAfterGoal(state: GameState): GameState {
     turn: conceder,
     isFirstMove: true,
     jumpChainPieceId: null,
+    chainJumpedIds: [],
     pressuredCarrierId: null,
     dribbleImmuneCarrierId: null,
   };
@@ -79,6 +80,7 @@ export function startSecondHalf(state: GameState): GameState {
     turn: 'AWAY',
     isFirstMove: true,
     jumpChainPieceId: null,
+    chainJumpedIds: [],
     pressuredCarrierId: null,
     dribbleImmuneCarrierId: null,
   };

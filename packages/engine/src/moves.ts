@@ -1,7 +1,17 @@
 import { burstCost } from './config';
-import { adjacentGoalSpots, getSpot, inDefensiveBox, neighborsByDir, ROWS } from './grid';
+import {
+  adjacentGoalSpots,
+  getSpot,
+  GOALS_PER_END,
+  hasSpot,
+  inDefensiveBox,
+  neighborsByDir,
+  ROWS,
+} from './grid';
 import { getPiece, pieceAtSpot } from './state';
 import type { Direction, GameState, Move, Piece, Team } from './types';
+
+const RIGHTWARD: ReadonlySet<Direction> = new Set(['R', 'UR', 'DR']);
 
 function findAt(pieces: Piece[], spotId: string): Piece | undefined {
   return pieces.find((p) => p.spotId === spotId);
@@ -81,17 +91,33 @@ export function getValidMoves(state: GameState, pieceId: string): Move[] {
   // Jumps.
   const canJump = !advanced || piece.stamina >= stamina.noJumpThreshold;
   if (canJump) {
+    const attackEndRow = piece.team === 'HOME' ? 0 : ROWS - 1;
     for (const [dir, adjSpot] of Object.entries(nMap) as [Direction, ReturnType<typeof getSpot>][]) {
       const obstacle = pieceAtSpot(state, adjSpot.id);
       if (!obstacle || (!piece.hasBall && !obstacle.hasBall)) continue;
+      // Never dribble the same opponent twice in one chain (no oscillation).
+      if (state.chainJumpedIds.includes(obstacle.id)) continue;
+      const jumpCost = advanced ? costs.jump + tax : 0;
       const landing = neighborsByDir(adjSpot.id)[dir];
-      if (!landing || pieceAtSpot(state, landing.id)) continue;
-      moves.push({
-        spotId: landing.id,
-        type: 'jump',
-        jumpedOver: obstacle.id,
-        cost: advanced ? costs.jump + tax : 0,
-      });
+
+      if (landing) {
+        if (pieceAtSpot(state, landing.id)) continue;
+        moves.push({ spotId: landing.id, type: 'jump', jumpedOver: obstacle.id, cost: jumpCost });
+        continue;
+      }
+
+      // Dribble into the goal: the landing runs off the board past the
+      // goal line the carrier attacks. If the beaten opponent stands at a
+      // gate column, land in the open goal spot on the jump's side (score).
+      if (piece.hasBall && adjSpot.row === attackEndRow) {
+        const g = RIGHTWARD.has(dir) ? adjSpot.col - 3 : adjSpot.col - 4;
+        if (g >= 0 && g < GOALS_PER_END) {
+          const goalId = `${attackEndRow === 0 ? 'gt' : 'gb'}-${g}`;
+          if (hasSpot(goalId) && !pieceAtSpot(state, goalId)) {
+            moves.push({ spotId: goalId, type: 'jump', jumpedOver: obstacle.id, cost: jumpCost });
+          }
+        }
+      }
     }
   }
 
@@ -106,6 +132,11 @@ export function getValidMoves(state: GameState, pieceId: string): Move[] {
         moves.push({ spotId: goal.id, type: 'shift', cost: advanced ? costs.shift + tax : 0 });
       }
     }
+  }
+
+  // Goalkeepers stay in their own box — they never roam upfield.
+  if (piece.isGK) {
+    return moves.filter((m) => inDefensiveBox(m.spotId, piece.team));
   }
 
   return moves;
@@ -128,7 +159,14 @@ function completeTurn(
   skipPressure = false,
 ): Pick<
   GameState,
-  'pieces' | 'turn' | 'turnsTaken' | 'phase' | 'jumpChainPieceId' | 'pressuredCarrierId' | 'dribbleImmuneCarrierId'
+  | 'pieces'
+  | 'turn'
+  | 'turnsTaken'
+  | 'phase'
+  | 'jumpChainPieceId'
+  | 'chainJumpedIds'
+  | 'pressuredCarrierId'
+  | 'dribbleImmuneCarrierId'
 > {
   const mover = state.turn;
   const { idleRecovery } = state.rules.stamina;
@@ -192,6 +230,7 @@ function completeTurn(
     turn: otherTeam(mover),
     turnsTaken,
     jumpChainPieceId: null,
+    chainJumpedIds: [],
     pressuredCarrierId,
     dribbleImmuneCarrierId: immune,
     phase: 'PLAYING',
@@ -284,6 +323,9 @@ export function applyMove(state: GameState, pieceId: string, targetSpotId: strin
       pieces,
       isFirstMove: false,
       jumpChainPieceId: pieceId,
+      chainJumpedIds: move.jumpedOver
+        ? [...state.chainJumpedIds, move.jumpedOver]
+        : state.chainJumpedIds,
       dribbleImmuneCarrierId: immune,
     };
   }
