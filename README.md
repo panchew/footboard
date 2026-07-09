@@ -2,6 +2,9 @@
 
 Turn-based tactical soccer board game. Web-first (PWA), phones and tablets later via Capacitor.
 
+> **Hand-off reference:** [MASTER-DOC.md](MASTER-DOC.md) — project brief, decision log,
+> architecture, roadmap, and the governance adoption runbook (AI Project System).
+
 ## Structure
 
 - **`packages/engine`** — pure, deterministic TypeScript game engine. No UI, no pixels, no side effects: `createMatch → getValidMoves → applyAction` over immutable state. This purity is what makes online play possible without a rewrite (the same engine validates moves on a server).
