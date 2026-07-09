@@ -1,3 +1,4 @@
+import type { BoardId } from '../src/board';
 import { mergeRules, type RulesOverrides } from '../src/config';
 import type { GameState, Piece, Team } from '../src/types';
 
@@ -27,6 +28,11 @@ export interface TestStateOpts
       | 'pressuredCarrierId'
       | 'dribbleImmuneCarrierId'
       | 'forfeitedBy'
+      | 'boardId'
+      | 'jumpAnyPiece'
+      | 'pressureTurnover'
+      | 'gkClaim'
+      | 'targetGoals'
     >
   > {
   rules?: RulesOverrides;
@@ -43,6 +49,14 @@ export function stateWith(pieces: TestPiece[], opts: TestStateOpts = {}): GameSt
   }));
   return {
     variation: opts.variation ?? 'CLASSIC',
+    // Default LARGE board + pressure/GK-claim ON, matching the always-on
+    // behavior these helpers were written against. Classic-specific tests
+    // pass boardId 'SMALL' and toggle the flags explicitly.
+    boardId: (opts.boardId ?? 'LARGE') as BoardId,
+    jumpAnyPiece: opts.jumpAnyPiece ?? false,
+    pressureTurnover: opts.pressureTurnover ?? true,
+    gkClaim: opts.gkClaim ?? true,
+    targetGoals: opts.targetGoals ?? null,
     rules: mergeRules(opts.rules),
     phase: opts.phase ?? 'PLAYING',
     turn: opts.turn ?? 'HOME',

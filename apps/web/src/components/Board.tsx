@@ -1,27 +1,12 @@
 import {
-  adjacentGoalSpots,
-  allEdges,
-  getSpot,
+  getBoard,
   getValidMoves,
-  GRID,
   type GameState,
   type Piece,
   type Spot,
 } from '@footboard/engine';
 import { useMemo, useRef, useState } from 'react';
-import {
-  COLORS,
-  FIELD_H,
-  FIELD_W,
-  H_SPACING,
-  PITCH_X,
-  PITCH_Y,
-  SPOT_RADIUS,
-  spotXY,
-  SVG_H,
-  SVG_W,
-  V_SPACING,
-} from '../geometry';
+import { boardGeometry, COLORS, PITCH_X, PITCH_Y, SPOT_RADIUS } from '../geometry';
 import BallIcon from './BallIcon';
 
 interface BoardProps {
@@ -42,17 +27,21 @@ const Board = ({ game, humanTurn, showCoords, zoom, onMove }: BoardProps) => {
   const [dragPos, setDragPos] = useState({ x: 0, y: 0 });
   const [hoveredSpotId, setHoveredSpotId] = useState<string | null>(null);
 
-  const edges = useMemo(() => allEdges(), []);
+  const board = getBoard(game.boardId);
+  const geo = boardGeometry(game.boardId);
+  const { spotXY } = geo;
+
   // Connectors from each goal-line gate cell to the goal spots it feeds,
   // so the goal cells read as reachable extensions of the pitch.
   const goalLinks = useMemo(() => {
     const links: Array<[Spot, Spot]> = [];
-    for (const s of GRID) {
+    for (const s of board.spots) {
       if (s.type !== 'gate') continue;
-      for (const goal of adjacentGoalSpots(s.id)) links.push([s, goal]);
+      for (const goal of board.adjacentGoalSpots(s.id)) links.push([s, goal]);
     }
     return links;
-  }, []);
+  }, [board]);
+
   const advanced = game.variation === 'ADVANCED';
 
   const validMoves = useMemo(
@@ -80,7 +69,7 @@ const Board = ({ game, humanTurn, showCoords, zoom, onMove }: BoardProps) => {
     if (!draggedId) return;
     const p = toSvgPoint(e);
     setDragPos(p);
-    const nearest = GRID.find((s) => {
+    const nearest = board.spots.find((s) => {
       const { x, y } = spotXY(s);
       return Math.hypot(x - p.x, y - p.y) < 40;
     });
@@ -104,17 +93,22 @@ const Board = ({ game, humanTurn, showCoords, zoom, onMove }: BoardProps) => {
       >
         <svg
           ref={svgRef}
-          width={SVG_W}
-          height={SVG_H}
+          width={geo.svgW}
+          height={geo.svgH}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerLeave={handlePointerUp}
           style={{ touchAction: 'none' }}
         >
           <defs>
-            <pattern id="grass" width={FIELD_W} height={V_SPACING * 2} patternUnits="userSpaceOnUse">
-              <rect width={FIELD_W} height={V_SPACING} fill={COLORS.grassLight} />
-              <rect y={V_SPACING} width={FIELD_W} height={V_SPACING} fill={COLORS.grassDark} />
+            <pattern
+              id="grass"
+              width={geo.fieldW}
+              height={geo.vSpacing * 2}
+              patternUnits="userSpaceOnUse"
+            >
+              <rect width={geo.fieldW} height={geo.vSpacing} fill={COLORS.grassLight} />
+              <rect y={geo.vSpacing} width={geo.fieldW} height={geo.vSpacing} fill={COLORS.grassDark} />
             </pattern>
             <linearGradient id="goalNet" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="white" stopOpacity="0.3" />
@@ -122,67 +116,74 @@ const Board = ({ game, humanTurn, showCoords, zoom, onMove }: BoardProps) => {
             </linearGradient>
           </defs>
 
-          <rect x="0" y="0" width={SVG_W} height={SVG_H} fill="#050505" rx="150" />
+          <rect x="0" y="0" width={geo.svgW} height={geo.svgH} fill="#050505" rx="150" />
           <rect
             x={PITCH_X - 10}
             y={PITCH_Y - 10}
-            width={FIELD_W + 20}
-            height={FIELD_H + 20}
+            width={geo.fieldW + 20}
+            height={geo.fieldH + 20}
             fill="url(#grass)"
             rx="10"
           />
-          <rect x={PITCH_X} y={PITCH_Y} width={FIELD_W} height={FIELD_H} fill="none" stroke="white" strokeWidth="6" />
+          <rect
+            x={PITCH_X}
+            y={PITCH_Y}
+            width={geo.fieldW}
+            height={geo.fieldH}
+            fill="none"
+            stroke="white"
+            strokeWidth="6"
+          />
           <line
             x1={PITCH_X}
-            y1={PITCH_Y + FIELD_H / 2}
-            x2={PITCH_X + FIELD_W}
-            y2={PITCH_Y + FIELD_H / 2}
+            y1={PITCH_Y + geo.fieldH / 2}
+            x2={PITCH_X + geo.fieldW}
+            y2={PITCH_Y + geo.fieldH / 2}
             stroke="white"
             strokeWidth="6"
           />
           <circle
-            cx={PITCH_X + FIELD_W / 2}
-            cy={PITCH_Y + FIELD_H / 2}
-            r={V_SPACING * 2}
+            cx={PITCH_X + geo.fieldW / 2}
+            cy={PITCH_Y + geo.fieldH / 2}
+            r={geo.circleR}
             fill="none"
             stroke="white"
             strokeWidth="6"
           />
           <rect
-            x={PITCH_X + 1 * H_SPACING}
-            y={PITCH_Y + FIELD_H - 3.5 * V_SPACING}
-            width={7 * H_SPACING}
-            height={3.5 * V_SPACING}
+            x={geo.boxX}
+            y={PITCH_Y + geo.fieldH - geo.boxH}
+            width={geo.boxW}
+            height={geo.boxH}
             fill="none"
             stroke="white"
             strokeWidth="6"
           />
           <rect
-            x={PITCH_X + 1 * H_SPACING}
+            x={geo.boxX}
             y={PITCH_Y}
-            width={7 * H_SPACING}
-            height={3.5 * V_SPACING}
+            width={geo.boxW}
+            height={geo.boxH}
             fill="none"
             stroke="white"
             strokeWidth="6"
           />
-          {/* Goal mouth spans the gate cells (cols 3-6); posts sit in the
-              gaps outside them (cols 2.5 and 6.5), not on a cell. */}
+          {/* Goal mouth spans the gate cells; posts sit in the gaps outside them. */}
           <rect
-            x={PITCH_X + 2.5 * H_SPACING}
-            y={PITCH_Y - V_SPACING * 1.5}
-            width={4 * H_SPACING}
-            height={V_SPACING * 1.5}
+            x={geo.netX}
+            y={PITCH_Y - geo.netH}
+            width={geo.netW}
+            height={geo.netH}
             fill="url(#goalNet)"
             stroke="white"
             strokeWidth="2"
             strokeDasharray="5 2"
           />
           <rect
-            x={PITCH_X + 2.5 * H_SPACING}
-            y={PITCH_Y + FIELD_H}
-            width={4 * H_SPACING}
-            height={V_SPACING * 1.5}
+            x={geo.netX}
+            y={PITCH_Y + geo.fieldH}
+            width={geo.netW}
+            height={geo.netH}
             fill="url(#goalNet)"
             stroke="white"
             strokeWidth="2"
@@ -190,7 +191,7 @@ const Board = ({ game, humanTurn, showCoords, zoom, onMove }: BoardProps) => {
           />
 
           <g stroke={COLORS.linkLines} strokeWidth="1.5">
-            {edges.map(([a, b]) => {
+            {board.edges.map(([a, b]) => {
               const pa = spotXY(a);
               const pb = spotXY(b);
               return <line key={`${a.id}-${b.id}`} x1={pa.x} y1={pa.y} x2={pb.x} y2={pb.y} />;
@@ -205,7 +206,7 @@ const Board = ({ game, humanTurn, showCoords, zoom, onMove }: BoardProps) => {
             })}
           </g>
 
-          {GRID.map((s) => {
+          {board.spots.map((s) => {
             const { x, y } = spotXY(s);
             const isValid = draggedId !== null && validMoves.some((m) => m.spotId === s.id);
             const isHovered = hoveredSpotId === s.id && isValid;
@@ -238,7 +239,7 @@ const Board = ({ game, humanTurn, showCoords, zoom, onMove }: BoardProps) => {
           })}
 
           {game.pieces.map((p) => {
-            const spot = getSpot(p.spotId);
+            const spot = board.getSpot(p.spotId);
             const { x, y } = spotXY(spot);
             const isDragged = draggedId === p.id;
             const dX = isDragged ? dragPos.x : x;

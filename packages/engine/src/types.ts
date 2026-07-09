@@ -1,5 +1,12 @@
 export type Team = 'HOME' | 'AWAY';
 
+/**
+ * Rules family. CLASSIC is the pure original (no stamina/time); ADVANCED
+ * layers on the stamina economy, bursts and real-time halves. Classic's
+ * two flavors (Simple ball-only jumps vs Turbo checkers-style jumps over
+ * any piece) are distinguished by the `jumpAnyPiece` flag, not a separate
+ * variation, so existing ADVANCED/CLASSIC branches keep working.
+ */
 export type Variation = 'CLASSIC' | 'ADVANCED';
 
 export type SpotType = 'standard' | 'gate' | 'goal';
@@ -46,8 +53,20 @@ export type MatchPhase = 'PLAYING' | 'GOAL_SCORED' | 'HALFTIME' | 'FULL_TIME';
 
 import type { RulesConfig } from './config';
 
+import type { BoardId } from './board';
+
 export interface GameState {
   variation: Variation;
+  /** Which pitch this match is played on (Classic = SMALL, Advanced = LARGE). */
+  boardId: BoardId;
+  /** Turbo Classic: a piece may jump over ANY adjacent piece to advance. */
+  jumpAnyPiece: boolean;
+  /** Pressure turnover active (Advanced: always; Classic: opt-in). */
+  pressureTurnover: boolean;
+  /** GK box claim active (Advanced: always; Classic: opt-in). */
+  gkClaim: boolean;
+  /** First-to-N win condition (Classic). null = decided by halves (Advanced). */
+  targetGoals: number | null;
   /** Tunable rule numbers this match was created with. */
   rules: RulesConfig;
   phase: MatchPhase;

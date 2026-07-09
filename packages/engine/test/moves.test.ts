@@ -16,8 +16,8 @@ describe('kickoff rule', () => {
   });
 
   it('after the first move anyone on the turn team may move', () => {
-    const match = createMatch('CLASSIC');
-    const next = applyMove(match, 'HOME-ST', 'f-9-4')!;
+    const match = createMatch('CLASSIC'); // SMALL board; striker kicks off at f-6-3
+    const next = applyMove(match, 'HOME-ST', 'f-5-2')!;
     expect(next.isFirstMove).toBe(false);
     expect(next.turn).toBe('AWAY');
     const awayMid = next.pieces.find((p) => p.id === 'AWAY-M-0')!;

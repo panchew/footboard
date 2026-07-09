@@ -176,7 +176,7 @@ describe('tactical CPU', () => {
   });
 
   it('keeps the GK home when outfielders can act', () => {
-    const match = createMatch('CLASSIC');
+    const match = createMatch('ADVANCED'); // LARGE board kickoff position
     const afterKickoff = applyMove(match, 'HOME-ST', 'f-9-4')!;
     const action = chooseCpuAction(afterKickoff, rng)!;
     expect(getPiece(afterKickoff, action.pieceId).isGK).toBe(false);

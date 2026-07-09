@@ -1,6 +1,14 @@
 export * from './types';
 export * from './config';
 export {
+  type BoardId,
+  type BoardConfig,
+  type Board,
+  BOARD_CONFIGS,
+  BOARDS,
+  getBoard,
+} from './board';
+export {
   GRID,
   ROWS,
   EVEN_COLS,
@@ -15,6 +23,7 @@ export {
 } from './grid';
 export {
   createMatch,
+  type MatchOptions,
   initialPieces,
   kickoffPieces,
   getPiece,

@@ -17,9 +17,15 @@ npm run typecheck  # all workspaces
 npm run build      # production build (PWA)
 ```
 
+## Modes
+
+- **Classic** — the original physical game (Futbolmanía-style): small board (13 rows × 8/7), pure movement with no stamina and no clocks, jumps only when the ball is involved, first to N goals (3/5/7). Optional house rules: pressure turnover and keeper claim (both off by default).
+- **Classic Turbo** — Classic, but a piece may jump over ANY adjacent piece (teammate or opponent) and chain jumps to travel, checkers-style.
+- **Advanced** — the full tactical game: large board (21 rows × 10/9), stamina economy, bursts, carrier tax, pressure turnover + keeper claim always on, real-time halves with a mandatory turn timer.
+
 ## Rules currently implemented
 
-- Hex-like mesh: 21 rows alternating 10/9 spots; 3 goal spots behind each end row.
+- Hex-like mesh (per-mode board size, see Modes); 3 goal spots behind each end row.
 - 11 pieces per side (GK, 4 D, 3 M, 2 F, ST). Kickoff rule: only the ball carrier may make the first move after any kickoff.
 - Moves: **shift** (1 spot), **burst** (2–5 spots straight, Advanced only), **jump** (checkers-style over a piece — only when the ball is involved; the jumper always ends with the ball and may chain jumps). A jump can't dribble the same opponent twice in one chain (no back-and-forth oscillation).
 - **Exit step**: mid-chain, the dribbler may finish with a single shift that ends the turn — separation from the beaten defender (a jump always lands adjacent). No bursts mid-chain.

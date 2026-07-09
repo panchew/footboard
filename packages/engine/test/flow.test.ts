@@ -68,7 +68,7 @@ describe('turn counting and halves', () => {
 
 describe('kickoff after a goal', () => {
   it('resets formations, gives kickoff to the conceder, and keeps the score', () => {
-    const match = createMatch('CLASSIC');
+    const match = createMatch('ADVANCED'); // LARGE board formation positions
     const scoredState = {
       ...match,
       isFirstMove: false,
@@ -113,7 +113,7 @@ describe('kickoff after a goal', () => {
 
 describe('second half', () => {
   it('AWAY kicks off half 2 with reset turn counts and formations', () => {
-    const match = createMatch('CLASSIC');
+    const match = createMatch('ADVANCED'); // LARGE board formation positions
     const halftime = { ...match, phase: 'HALFTIME' as const, turnsTaken: { HOME: 30, AWAY: 30 } };
     const h2 = startSecondHalf(halftime);
     expect(h2.phase).toBe('PLAYING');

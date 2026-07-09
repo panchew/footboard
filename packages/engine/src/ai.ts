@@ -1,4 +1,4 @@
-import { adjacentGoalSpots, getSpot, neighborsByDir } from './grid';
+import { getBoard, type Board } from './board';
 import { applyMove, finishTurn, getValidMoves } from './moves';
 import { ballCarrier, pieceAtSpot } from './state';
 import type { Direction, GameState, Piece, Team } from './types';
@@ -75,35 +75,36 @@ function otherTeam(team: Team): Team {
 }
 
 /** Pseudo-row of the goal a team attacks (HOME plays upward). */
-function attackRow(team: Team): number {
-  return team === 'HOME' ? -1 : 21;
+function attackRow(team: Team, board: Board): number {
+  return team === 'HOME' ? -1 : board.config.rows;
 }
 
-/** 0 (own goal line) .. 22 (inside the attacked goal). */
-function progressOf(spotId: string, team: Team): number {
-  return 22 - Math.abs(getSpot(spotId).row - attackRow(team));
+/** 0 (own goal line) .. rows+1 (inside the attacked goal). */
+function progressOf(board: Board, spotId: string, team: Team): number {
+  return board.config.rows + 1 - Math.abs(board.getSpot(spotId).row - attackRow(team, board));
 }
 
-/** Columns outside the goal-gate band 3..6 are "wide". */
-function wideness(spotId: string): number {
-  const c = getSpot(spotId).col;
-  return Math.max(0, 3 - c, c - 6);
+/** Columns outside the goal-gate band are "wide". */
+function wideness(board: Board, spotId: string): number {
+  const { gateMinCol, goals } = board.config;
+  const c = board.getSpot(spotId).col;
+  return Math.max(0, gateMinCol - c, c - (gateMinCol + goals));
 }
 
 /** Approximate hex-mesh distance between two spots. */
-function dist(aId: string, bId: string): number {
-  const a = getSpot(aId);
-  const b = getSpot(bId);
+function dist(board: Board, aId: string, bId: string): number {
+  const a = board.getSpot(aId);
+  const b = board.getSpot(bId);
   const dr = Math.abs(a.row - b.row);
   const dc = Math.abs(a.col - b.col);
   return dr + Math.max(0, dc - Math.floor(dr / 2));
 }
 
 /** Can any opposing piece jump-rob this carrier on its next action? */
-function canBeRobbed(state: GameState, carrier: Piece): boolean {
+function canBeRobbed(state: GameState, board: Board, carrier: Piece): boolean {
   const advanced = state.variation === 'ADVANCED';
-  const nMap = neighborsByDir(carrier.spotId);
-  for (const [dir, nSpot] of Object.entries(nMap) as [Direction, ReturnType<typeof getSpot>][]) {
+  const nMap = board.neighborsByDir(carrier.spotId);
+  for (const [dir, nSpot] of Object.entries(nMap) as [Direction, ReturnType<typeof board.getSpot>][]) {
     const enemy = pieceAtSpot(state, nSpot.id);
     if (!enemy || enemy.team === carrier.team) continue;
     if (advanced && enemy.stamina < state.rules.stamina.noJumpThreshold) continue;
@@ -116,17 +117,19 @@ function canBeRobbed(state: GameState, carrier: Piece): boolean {
 }
 
 /** Is this carrier one action away from an open goal? */
-function canScoreNext(state: GameState, carrier: Piece): boolean {
-  const ownEndRow = carrier.team === 'HOME' ? 20 : 0;
-  if (getSpot(carrier.spotId).row === ownEndRow) return false; // own end: no goal there for the carrier
-  return adjacentGoalSpots(carrier.spotId).some((g) => !pieceAtSpot(state, g.id));
+function canScoreNext(state: GameState, board: Board, carrier: Piece): boolean {
+  const ownEndRow = carrier.team === 'HOME' ? board.config.rows - 1 : 0;
+  if (board.getSpot(carrier.spotId).row === ownEndRow) return false;
+  return board.adjacentGoalSpots(carrier.spotId).some((g) => !pieceAtSpot(state, g.id));
 }
 
 function evaluate(state: GameState, team: Team): number {
-  if (state.phase === 'GOAL_SCORED') {
-    return state.lastGoalBy === team ? W.WIN : -W.WIN;
+  // A goal (or a first-to-N match win) is terminal for the scorer.
+  if (state.phase === 'GOAL_SCORED' || state.phase === 'FULL_TIME') {
+    if (state.lastGoalBy) return state.lastGoalBy === team ? W.WIN : -W.WIN;
   }
 
+  const board = getBoard(state.boardId);
   const opp = otherTeam(team);
   const advanced = state.variation === 'ADVANCED';
   const carrier = ballCarrier(state);
@@ -137,23 +140,23 @@ function evaluate(state: GameState, team: Team): number {
   if (carrier && carrier.team === team) {
     // --- We attack ---
     score += W.POSSESSION;
-    score += W.CARRIER_PROGRESS * progressOf(carrier.spotId, team);
-    score -= W.CARRIER_WIDE * wideness(carrier.spotId);
-    if (canBeRobbed(state, carrier)) score -= W.STEAL_THREAT;
+    score += W.CARRIER_PROGRESS * progressOf(board, carrier.spotId, team);
+    score -= W.CARRIER_WIDE * wideness(board, carrier.spotId);
+    if (canBeRobbed(state, board, carrier)) score -= W.STEAL_THREAT;
     if (state.pressuredCarrierId === carrier.id) score -= W.PRESSED;
     for (const p of mine) {
-      if (!p.isGK && !p.hasBall) score += W.TEAM_ADVANCE * progressOf(p.spotId, team);
+      if (!p.isGK && !p.hasBall) score += W.TEAM_ADVANCE * progressOf(board, p.spotId, team);
     }
   } else if (carrier) {
     // --- We defend ---
     score -= W.POSSESSION;
-    score -= W.CARRIER_PROGRESS * progressOf(carrier.spotId, opp);
-    if (canScoreNext(state, carrier)) score -= W.SCORE_THREAT;
-    if (canBeRobbed(state, carrier)) score += W.STEAL_CHANCE;
+    score -= W.CARRIER_PROGRESS * progressOf(board, carrier.spotId, opp);
+    if (canScoreNext(state, board, carrier)) score -= W.SCORE_THREAT;
+    if (canBeRobbed(state, board, carrier)) score += W.STEAL_CHANCE;
     if (state.pressuredCarrierId === carrier.id) score += W.PRESS_APPLIED;
 
     const outfield = mine.filter((p) => !p.isGK);
-    const distances = outfield.map((p) => dist(p.spotId, carrier.spotId)).sort((a, b) => a - b);
+    const distances = outfield.map((p) => dist(board, p.spotId, carrier.spotId)).sort((a, b) => a - b);
     const chasers = distances.slice(0, 2);
     if (chasers.length > 0) {
       score -= W.CHASE * (chasers.reduce((a, b) => a + b, 0) / chasers.length);
@@ -161,14 +164,11 @@ function evaluate(state: GameState, team: Team): number {
     score += W.PRESSURE * Math.min(2, distances.filter((d) => d === 1).length);
 
     // Bodies between the carrier and our goal.
-    const carrierSpot = getSpot(carrier.spotId);
-    const ownGoalRow = attackRow(opp); // the goal the opponent attacks = ours
+    const carrierSpot = board.getSpot(carrier.spotId);
+    const ownGoalRow = attackRow(opp, board); // the goal the opponent attacks = ours
     const goalside = outfield.filter((p) => {
-      const s = getSpot(p.spotId);
-      const between =
-        ownGoalRow > carrierSpot.row
-          ? s.row > carrierSpot.row
-          : s.row < carrierSpot.row;
+      const s = board.getSpot(p.spotId);
+      const between = ownGoalRow > carrierSpot.row ? s.row > carrierSpot.row : s.row < carrierSpot.row;
       return between && Math.abs(s.col - carrierSpot.col) <= 2;
     }).length;
     score += W.GOALSIDE * Math.min(3, goalside);
@@ -186,8 +186,8 @@ function evaluate(state: GameState, team: Team): number {
 
   const gk = mine.find((p) => p.isGK);
   if (gk) {
-    const gkHomeRow = team === 'HOME' ? 19 : 1;
-    score -= W.GK_AWAY * Math.abs(getSpot(gk.spotId).row - gkHomeRow);
+    const gkHomeRow = team === 'HOME' ? board.config.rows - 2 : 1;
+    score -= W.GK_AWAY * Math.abs(board.getSpot(gk.spotId).row - gkHomeRow);
   }
 
   return score;

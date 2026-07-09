@@ -29,11 +29,15 @@ const GameScreen = () => {
   const halfTimeLeft = useAppStore((s) => s.halfTimeLeft);
   const tickTimers = useAppStore((s) => s.tickTimers);
 
-  const [zoom, setZoom] = useState(0.6);
+  // The small Classic board reads better a notch closer.
+  const [zoom, setZoom] = useState(() =>
+    useAppStore.getState().game?.boardId === 'SMALL' ? 0.8 : 0.6,
+  );
   const [showCoords, setShowCoords] = useState(false);
 
   const isCpuTurn = gameMode === 'CPU' && game?.turn === 'AWAY';
   const inChain = game?.jumpChainPieceId !== null && game?.jumpChainPieceId !== undefined;
+  const timed = game?.variation === 'ADVANCED'; // Classic has no clocks
 
   // CPU loop: after a "thinking" delay play one action. A jump re-triggers
   // this effect; chooseCpuAction then returns null (CPU never chains) and
@@ -52,13 +56,13 @@ const GameScreen = () => {
     return () => clearTimeout(timer);
   }, [game, isCpuTurn, tryMove, finishChain]);
 
-  // The half clock and turn timer tick only during open play; overlays
-  // (goal, halftime) pause both.
+  // The half clock and turn timer tick only during Advanced open play;
+  // overlays (goal, halftime) pause both. Classic is clock-free.
   useEffect(() => {
-    if (!game || game.phase !== 'PLAYING') return;
+    if (!game || game.phase !== 'PLAYING' || !timed) return;
     const interval = setInterval(() => tickTimers(0.25), 250);
     return () => clearInterval(interval);
-  }, [game, tickTimers]);
+  }, [game, timed, tickTimers]);
 
   if (!game) return null;
 
@@ -90,7 +94,9 @@ const GameScreen = () => {
             <p className="mt-1 text-[10px] font-black uppercase text-zinc-500 tracking-tighter">
               {game.isFirstMove
                 ? 'Only ball carrier can move'
-                : `H${game.half} · TURN ${turnNumber} · ${game.score.HOME} - ${game.score.AWAY}`}
+                : timed
+                  ? `H${game.half} · TURN ${turnNumber} · ${game.score.HOME} - ${game.score.AWAY}`
+                  : `FIRST TO ${game.targetGoals} · TURN ${turnNumber} · ${game.score.HOME} - ${game.score.AWAY}`}
               {game.pressuredCarrierId !== null &&
                 game.pieces.find((p) => p.id === game.pressuredCarrierId)?.team === game.turn && (
                   <span className="text-orange-500"> · CARRIER UNDER PRESSURE — ESCAPE OR LOSE IT</span>
@@ -99,7 +105,7 @@ const GameScreen = () => {
           </div>
         </div>
         <div className="flex items-center gap-3">
-          {game.phase === 'PLAYING' && (
+          {game.phase === 'PLAYING' && timed && (
             <>
               <div
                 className={`px-4 py-2 rounded-2xl font-mono font-black text-sm border ${

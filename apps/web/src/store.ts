@@ -7,18 +7,23 @@ import {
   startSecondHalf,
   type GameState,
   type Team,
-  type Variation,
 } from '@footboard/engine';
 import { create } from 'zustand';
 
 export type GameMode = 'CPU' | 'LOCAL';
 
 /**
- * Match timing (app-layer concern; the engine stays clock-free): halves
- * last a chosen number of real minutes, and an always-on turn timer keeps
- * the pace — running out of turn time skips the turn, so stalling to burn
- * the half clock never pays.
+ * The three playable modes. Classic (Simple/Turbo) is the pure original:
+ * small board, no stamina, no clocks, first-to-N goals; Turbo additionally
+ * lets pieces jump over ANY adjacent piece to travel. Advanced is the full
+ * tactical game: large board, stamina economy, real-time halves + turn
+ * timer, pressure turnover and keeper claim always on.
  */
+export type UiMode = 'CLASSIC_SIMPLE' | 'CLASSIC_TURBO' | 'ADVANCED';
+
+export const TARGET_GOALS_OPTIONS = [3, 5, 7] as const;
+
+/** Advanced timing (app-layer concern; the engine stays clock-free). */
 export const HALF_LENGTH_OPTIONS = [5, 10, 15, 30, 45] as const; // minutes
 export const TURN_TIMER_OPTIONS = [5, 10, 15, 30] as const; // seconds
 export const DEFAULT_HALF_MINUTES = 10;
@@ -26,16 +31,24 @@ export const DEFAULT_TURN_SECONDS = 15;
 
 interface AppStore {
   screen: 'MENU' | 'GAME';
-  variation: Variation | null;
+  mode: UiMode | null;
   gameMode: GameMode | null;
+  // Classic options
+  targetGoals: number;
+  optPressure: boolean;
+  optGkClaim: boolean;
+  // Advanced options
   halfMinutes: number;
   turnSeconds: number;
   game: GameState | null;
-  /** Seconds left in the current half. */
+  /** Seconds left in the current half (Advanced only). */
   halfTimeLeft: number;
-  /** Seconds left in the current turn. */
+  /** Seconds left in the current turn (Advanced only). */
   turnTimeLeft: number;
-  selectVariation: (v: Variation) => void;
+  selectMode: (m: UiMode) => void;
+  selectTargetGoals: (n: number) => void;
+  toggleOptPressure: () => void;
+  toggleOptGkClaim: () => void;
   selectHalfLength: (minutes: number) => void;
   selectTurnSeconds: (seconds: number) => void;
   startMatch: (mode: GameMode) => void;
@@ -51,7 +64,7 @@ interface AppStore {
   /** Kickoff after a goal. */
   resumeAfterGoal: () => void;
   beginSecondHalf: () => void;
-  /** Advances both clocks by dt seconds; skips the turn / ends the half on expiry. */
+  /** Advances the Advanced clocks by dt seconds; skips the turn / ends the half on expiry. */
   tickTimers: (dt: number) => void;
 }
 
@@ -61,33 +74,46 @@ export const useAppStore = create<AppStore>((set, get) => {
 
   return {
     screen: 'MENU',
-    variation: null,
+    mode: null,
     gameMode: null,
+    targetGoals: 5,
+    optPressure: false,
+    optGkClaim: false,
     halfMinutes: DEFAULT_HALF_MINUTES,
     turnSeconds: DEFAULT_TURN_SECONDS,
     game: null,
     halfTimeLeft: DEFAULT_HALF_MINUTES * 60,
     turnTimeLeft: DEFAULT_TURN_SECONDS,
 
-    selectVariation: (variation) => set({ variation }),
-
+    selectMode: (mode) => set({ mode }),
+    selectTargetGoals: (targetGoals) => set({ targetGoals }),
+    toggleOptPressure: () => set((s) => ({ optPressure: !s.optPressure })),
+    toggleOptGkClaim: () => set((s) => ({ optGkClaim: !s.optGkClaim })),
     selectHalfLength: (halfMinutes) => set({ halfMinutes }),
-
     selectTurnSeconds: (turnSeconds) => set({ turnSeconds }),
 
-    startMatch: (mode) => {
-      const { variation, halfMinutes, turnSeconds } = get();
-      if (!variation) return;
+    startMatch: (gameMode) => {
+      const { mode, targetGoals, optPressure, optGkClaim, halfMinutes, turnSeconds } = get();
+      if (!mode) return;
+      const game =
+        mode === 'ADVANCED'
+          ? createMatch('ADVANCED')
+          : createMatch('CLASSIC', {
+              jumpAnyPiece: mode === 'CLASSIC_TURBO',
+              targetGoals,
+              pressureTurnover: optPressure,
+              gkClaim: optGkClaim,
+            });
       set({
         screen: 'GAME',
-        gameMode: mode,
-        game: createMatch(variation),
+        gameMode,
+        game,
         halfTimeLeft: halfMinutes * 60,
         turnTimeLeft: turnSeconds,
       });
     },
 
-    backToMenu: () => set({ screen: 'MENU', variation: null, gameMode: null, game: null }),
+    backToMenu: () => set({ screen: 'MENU', mode: null, gameMode: null, game: null }),
 
     tryMove: (pieceId, spotId) => {
       const { game } = get();
@@ -119,7 +145,8 @@ export const useAppStore = create<AppStore>((set, get) => {
 
     tickTimers: (dt) => {
       const { game, halfTimeLeft, turnTimeLeft } = get();
-      if (!game || game.phase !== 'PLAYING') return;
+      // Classic has no clocks at all — pure movement, like the board game.
+      if (!game || game.phase !== 'PLAYING' || game.variation !== 'ADVANCED') return;
 
       // Half clock first: the whistle overrides everything.
       const halfLeft = halfTimeLeft - dt;
