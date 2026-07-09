@@ -1,4 +1,11 @@
 /**
+ * Engine rules version. Bump whenever a change alters legal moves or state
+ * transitions (rule tweaks, weights are fine to leave). Online matches are
+ * only valid between peers on the SAME version — the server enforces it.
+ */
+export const ENGINE_VERSION = '0.3.0';
+
+/**
  * All rule numbers live here so playtesting can tune them without touching
  * game logic. Movement costs match prototype v10 ("Arena DGP") for parity;
  * match structure and stamina recovery follow the spec agreed 2026-07-03.

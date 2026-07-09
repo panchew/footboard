@@ -1,5 +1,5 @@
 import { getBoard, type BoardId } from './board';
-import { mergeRules, type RulesOverrides } from './config';
+import { ENGINE_VERSION, mergeRules, type RulesOverrides } from './config';
 import type { GameState, Piece, Role, Team, Variation } from './types';
 
 /**
@@ -113,6 +113,9 @@ export function createMatch(variation: Variation, options: MatchOptions = {}): G
   const boardId: BoardId = advanced ? 'LARGE' : 'SMALL';
 
   return {
+    engineVersion: ENGINE_VERSION,
+    seq: 0,
+    events: [{ seq: 0, type: 'KICKOFF', team: 'HOME' }],
     variation,
     boardId,
     jumpAnyPiece: advanced ? false : options.jumpAnyPiece ?? false,

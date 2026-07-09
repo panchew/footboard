@@ -4,8 +4,16 @@ Turn-based tactical soccer board game. Web-first (PWA), phones and tablets later
 
 ## Structure
 
-- **`packages/engine`** — pure, deterministic TypeScript game engine. No UI, no pixels, no side effects: `createMatch → getValidMoves → applyMove` over immutable state. This purity is what makes future online play possible without a rewrite (the same engine can validate moves on a server).
+- **`packages/engine`** — pure, deterministic TypeScript game engine. No UI, no pixels, no side effects: `createMatch → getValidMoves → applyAction` over immutable state. This purity is what makes online play possible without a rewrite (the same engine validates moves on a server).
 - **`apps/web`** — Vite + React + Tailwind + Zustand client. SVG board with drag-and-drop; pixel geometry lives in `src/geometry.ts`, never in the engine.
+
+## Online-ready protocol (hardened ahead of the server)
+
+- **`applyAction(state, action)`** is the single entrypoint for every match mutation — the wire protocol a future authoritative server relays. Actions carry an optional `actor` guard so a player can never act on the opponent's turn.
+- **`state.seq`** advances by exactly 1 per accepted action (ordering / reconnection cursor); **`state.engineVersion`** pins matches to one rules version.
+- **`state.events`** logs notable moments (kickoffs, goals, steals, GK claims, pressure turnovers, half ends, forfeits) — powering stats, replays and feeds.
+- **Determinism is tested**: replaying a recorded action list reproduces the exact final state, and states survive JSON round-trips mid-match (server persistence / client reconnection).
+- Planned online path (decided 2026-07-09): Node + WebSocket service running this engine authoritatively; guest + invite-link 1v1 first; accounts later; monetization strictly cosmetics/identity (no pay-for-power).
 
 ## Commands
 

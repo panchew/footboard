@@ -55,7 +55,38 @@ import type { RulesConfig } from './config';
 
 import type { BoardId } from './board';
 
+/**
+ * Everything that can happen to a match, as data. This is the online wire
+ * protocol: clients send actions, an authoritative server validates them
+ * against the same engine and relays them. `actor` is an optional guard —
+ * when present, turn-scoped actions are rejected unless it matches the
+ * side to move (servers set it from the sender's identity).
+ */
+export type GameAction =
+  | { type: 'MOVE'; pieceId: string; spotId: string; actor?: Team }
+  | { type: 'FINISH_TURN'; actor?: Team }
+  | { type: 'CONTINUE_AFTER_GOAL' }
+  | { type: 'START_SECOND_HALF' }
+  | { type: 'END_HALF' } // clock authority (app layer / server) only
+  | { type: 'FORFEIT'; team: Team };
+
+/** Notable moments, appended as they happen and tagged with the state seq. */
+export type MatchEvent =
+  | { seq: number; type: 'KICKOFF'; team: Team }
+  | { seq: number; type: 'GOAL'; team: Team; by: string }
+  | { seq: number; type: 'STEAL'; by: string; from: string }
+  | { seq: number; type: 'GK_CLAIM'; by: string; from: string }
+  | { seq: number; type: 'PRESSURE_TURNOVER'; from: string; to: string }
+  | { seq: number; type: 'HALF_END'; half: 1 | 2 }
+  | { seq: number; type: 'FORFEIT'; team: Team };
+
 export interface GameState {
+  /** Engine rules version this match was created under. Online matches must match exactly. */
+  engineVersion: string;
+  /** Monotonic transition counter: +1 on every applied action (ordering / reconnection). */
+  seq: number;
+  /** Notable match moments (goals, steals, turnovers…) for stats, replays and feeds. */
+  events: MatchEvent[];
   variation: Variation;
   /** Which pitch this match is played on (Classic = SMALL, Advanced = LARGE). */
   boardId: BoardId;

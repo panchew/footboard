@@ -1,10 +1,7 @@
 import {
-  applyMove,
-  continueAfterGoal,
+  applyAction,
   createMatch,
-  endHalf,
-  finishTurn,
-  startSecondHalf,
+  type GameAction,
   type GameState,
   type Team,
 } from '@footboard/engine';
@@ -72,6 +69,20 @@ export const useAppStore = create<AppStore>((set, get) => {
   /** Every game transition resets the per-turn countdown. */
   const setGame = (game: GameState | null) => set({ game, turnTimeLeft: get().turnSeconds });
 
+  /**
+   * Single choke point for all match mutations — the exact action protocol
+   * an online server will validate and relay. Returns false when the
+   * engine rejects the action (illegal move, wrong phase, wrong actor).
+   */
+  const dispatch = (action: GameAction): boolean => {
+    const { game } = get();
+    if (!game) return false;
+    const next = applyAction(game, action);
+    if (!next) return false;
+    setGame(next);
+    return true;
+  };
+
   return {
     screen: 'MENU',
     mode: null,
@@ -115,32 +126,20 @@ export const useAppStore = create<AppStore>((set, get) => {
 
     backToMenu: () => set({ screen: 'MENU', mode: null, gameMode: null, game: null }),
 
-    tryMove: (pieceId, spotId) => {
-      const { game } = get();
-      if (!game) return false;
-      const next = applyMove(game, pieceId, spotId);
-      if (!next) return false;
-      setGame(next);
-      return true;
-    },
+    tryMove: (pieceId, spotId) => dispatch({ type: 'MOVE', pieceId, spotId }),
 
     finishChain: (asTeam) => {
-      const { game } = get();
-      if (!game || game.turn !== asTeam) return;
-      setGame(finishTurn(game));
+      dispatch({ type: 'FINISH_TURN', actor: asTeam });
     },
 
     resumeAfterGoal: () => {
-      const { game } = get();
-      if (!game) return;
-      setGame(continueAfterGoal(game));
+      dispatch({ type: 'CONTINUE_AFTER_GOAL' });
     },
 
     beginSecondHalf: () => {
-      const { game, halfMinutes } = get();
-      if (!game) return;
-      setGame(startSecondHalf(game));
-      set({ halfTimeLeft: halfMinutes * 60 });
+      if (dispatch({ type: 'START_SECOND_HALF' })) {
+        set({ halfTimeLeft: get().halfMinutes * 60 });
+      }
     },
 
     tickTimers: (dt) => {
@@ -152,7 +151,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       const halfLeft = halfTimeLeft - dt;
       if (halfLeft <= 0) {
         set({ halfTimeLeft: 0 });
-        setGame(endHalf(game));
+        dispatch({ type: 'END_HALF' });
         return;
       }
       set({ halfTimeLeft: halfLeft });
@@ -160,7 +159,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       // Turn timer: time out and the turn is lost (open chains close).
       const turnLeft = turnTimeLeft - dt;
       if (turnLeft <= 0) {
-        setGame(finishTurn(game));
+        dispatch({ type: 'FINISH_TURN' });
       } else {
         set({ turnTimeLeft: turnLeft });
       }

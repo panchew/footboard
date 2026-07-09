@@ -23,8 +23,11 @@ function otherTeam(team: Team): Team {
  */
 export function endHalf(state: GameState): GameState {
   if (state.phase !== 'PLAYING') return state;
+  const seq = state.seq + 1;
   return {
     ...state,
+    seq,
+    events: [...state.events, { seq, type: 'HALF_END', half: state.half }],
     jumpChainPieceId: null,
     phase: state.half === 1 ? 'HALFTIME' : 'FULL_TIME',
   };
@@ -35,8 +38,11 @@ export function continueAfterGoal(state: GameState): GameState {
   if (state.phase !== 'GOAL_SCORED' || state.lastGoalBy === null) return state;
 
   const conceder = otherTeam(state.lastGoalBy);
+  const seq = state.seq + 1;
   return {
     ...state,
+    seq,
+    events: [...state.events, { seq, type: 'KICKOFF', team: conceder }],
     phase: 'PLAYING',
     pieces: kickoffPieces(state, conceder),
     turn: conceder,
@@ -71,8 +77,11 @@ export function startSecondHalf(state: GameState): GameState {
         }
       : state;
 
+  const seq = state.seq + 1;
   return {
     ...recovered,
+    seq,
+    events: [...state.events, { seq, type: 'KICKOFF', team: 'AWAY' }],
     phase: 'PLAYING',
     half: 2,
     turnsTaken: { HOME: 0, AWAY: 0 },
@@ -93,7 +102,14 @@ export function startSecondHalf(state: GameState): GameState {
  */
 export function forfeitMatch(state: GameState, loser: Team): GameState {
   if (state.phase === 'FULL_TIME') return state;
-  return { ...state, phase: 'FULL_TIME', forfeitedBy: loser };
+  const seq = state.seq + 1;
+  return {
+    ...state,
+    seq,
+    events: [...state.events, { seq, type: 'FORFEIT', team: loser }],
+    phase: 'FULL_TIME',
+    forfeitedBy: loser,
+  };
 }
 
 /** Winner at (or before) full time; null while level. Forfeits override the score. */

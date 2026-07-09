@@ -1,7 +1,7 @@
 import { getBoard, type Board } from './board';
 import { burstCost } from './config';
 import { getPiece, pieceAtSpot } from './state';
-import type { Direction, GameState, Move, Piece, Team } from './types';
+import type { Direction, GameState, MatchEvent, Move, Piece, Team } from './types';
 
 const RIGHTWARD: ReadonlySet<Direction> = new Set(['R', 'UR', 'DR']);
 
@@ -148,6 +148,8 @@ function completeTurn(
   pieces: Piece[],
   actedPieceId: string | null,
   dribbleImmuneCarrierId: string | null,
+  seq: number,
+  events: MatchEvent[],
   skipPressure = false,
 ): Pick<
   GameState,
@@ -159,6 +161,8 @@ function completeTurn(
   | 'chainJumpedIds'
   | 'pressuredCarrierId'
   | 'dribbleImmuneCarrierId'
+  | 'seq'
+  | 'events'
 > {
   const board = getBoard(state.boardId);
   const mover = state.turn;
@@ -203,6 +207,7 @@ function completeTurn(
             ? { ...p, hasBall: true }
             : p,
       );
+      events = [...events, { seq, type: 'PRESSURE_TURNOVER', from: carrier.id, to: receiver.id }];
       immune = null;
       carrier = next.find((p) => p.hasBall);
     }
@@ -224,6 +229,8 @@ function completeTurn(
     pressuredCarrierId,
     dribbleImmuneCarrierId: immune,
     phase: 'PLAYING',
+    seq,
+    events,
   };
 }
 
@@ -232,16 +239,24 @@ function completeTurn(
  * box takes the ball — unless the carrier arrived dribbling. Returns the
  * updated pieces, or null when no claim applies.
  */
-function applyGkClaim(board: Board, pieces: Piece[], dribbleImmuneCarrierId: string | null): Piece[] | null {
+function applyGkClaim(
+  board: Board,
+  pieces: Piece[],
+  dribbleImmuneCarrierId: string | null,
+): { pieces: Piece[]; by: string; from: string } | null {
   const carrier = pieces.find((p) => p.hasBall);
   if (!carrier || dribbleImmuneCarrierId === carrier.id) return null;
   const defending = otherTeam(carrier.team);
   if (!board.inDefensiveBox(carrier.spotId, defending)) return null;
   const gk = adjacentOpponents(board, pieces, carrier).find((p) => p.isGK);
   if (!gk) return null;
-  return pieces.map((p) =>
-    p.id === carrier.id ? { ...p, hasBall: false } : p.id === gk.id ? { ...p, hasBall: true } : p,
-  );
+  return {
+    pieces: pieces.map((p) =>
+      p.id === carrier.id ? { ...p, hasBall: false } : p.id === gk.id ? { ...p, hasBall: true } : p,
+    ),
+    by: gk.id,
+    from: carrier.id,
+  };
 }
 
 /**
@@ -272,6 +287,11 @@ export function applyMove(state: GameState, pieceId: string, targetSpotId: strin
   });
 
   const mover = pieces.find((p) => p.id === pieceId)!;
+  const seq = state.seq + 1;
+  let events = state.events;
+  if (stealsBall) {
+    events = [...events, { seq, type: 'STEAL', by: pieceId, from: move.jumpedOver! }];
+  }
 
   // Dribble-immunity bookkeeping: a jump by the carrier grants it; any
   // non-jump action by the carrier spends it.
@@ -286,7 +306,8 @@ export function applyMove(state: GameState, pieceId: string, targetSpotId: strin
     // First-to-N (Classic) ends the match outright; otherwise a goal pauses
     // for a kickoff (continueAfterGoal / halves decide the rest).
     const matchOver = state.targetGoals !== null && newScore[mover.team] >= state.targetGoals;
-    const completed = completeTurn(state, pieces, pieceId, immune, true);
+    events = [...events, { seq, type: 'GOAL', team: mover.team, by: pieceId }];
+    const completed = completeTurn(state, pieces, pieceId, immune, seq, events, true);
     return {
       ...state,
       ...completed,
@@ -302,14 +323,17 @@ export function applyMove(state: GameState, pieceId: string, targetSpotId: strin
   if (state.gkClaim) {
     const claimed = applyGkClaim(board, pieces, immune);
     if (claimed) {
-      pieces = claimed;
+      pieces = claimed.pieces;
       immune = null;
+      events = [...events, { seq, type: 'GK_CLAIM', by: claimed.by, from: claimed.from }];
     }
   }
 
   if (move.type === 'jump') {
     return {
       ...state,
+      seq,
+      events,
       pieces,
       isFirstMove: false,
       jumpChainPieceId: pieceId,
@@ -320,7 +344,7 @@ export function applyMove(state: GameState, pieceId: string, targetSpotId: strin
 
   return {
     ...state,
-    ...completeTurn(state, pieces, pieceId, immune),
+    ...completeTurn(state, pieces, pieceId, immune, seq, events),
     isFirstMove: false,
   };
 }
@@ -333,6 +357,13 @@ export function finishTurn(state: GameState): GameState {
   if (state.phase !== 'PLAYING') return state;
   return {
     ...state,
-    ...completeTurn(state, state.pieces, state.jumpChainPieceId, state.dribbleImmuneCarrierId),
+    ...completeTurn(
+      state,
+      state.pieces,
+      state.jumpChainPieceId,
+      state.dribbleImmuneCarrierId,
+      state.seq + 1,
+      state.events,
+    ),
   };
 }

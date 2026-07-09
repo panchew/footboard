@@ -31,5 +31,6 @@ export {
   ballCarrier,
 } from './state';
 export { getValidMoves, applyMove, finishTurn } from './moves';
+export { applyAction } from './actions';
 export { continueAfterGoal, startSecondHalf, endHalf, forfeitMatch, leader } from './flow';
 export { chooseCpuAction, type CpuAction } from './ai';

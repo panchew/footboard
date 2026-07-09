@@ -1,5 +1,5 @@
 import type { BoardId } from '../src/board';
-import { mergeRules, type RulesOverrides } from '../src/config';
+import { ENGINE_VERSION, mergeRules, type RulesOverrides } from '../src/config';
 import type { GameState, Piece, Team } from '../src/types';
 
 export interface TestPiece {
@@ -48,6 +48,9 @@ export function stateWith(pieces: TestPiece[], opts: TestStateOpts = {}): GameSt
     ...p,
   }));
   return {
+    engineVersion: ENGINE_VERSION,
+    seq: 0,
+    events: [],
     variation: opts.variation ?? 'CLASSIC',
     // Default LARGE board + pressure/GK-claim ON, matching the always-on
     // behavior these helpers were written against. Classic-specific tests
