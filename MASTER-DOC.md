@@ -175,38 +175,21 @@ Capacitor wrap for stores · PWA icons/polish.
   the server unchanged); founder is a Rails dev — Node service must stay small and
   boring.
 
-## 10. Adoption runbook (Legacy Migration Guide, ~10 min)
+## 10. Adoption status (Legacy Migration Guide)
 
-```bash
-cd ~/soft-dev/footboard
-git checkout -b chore/adopt-governance
-git submodule add https://github.com/panchew/ai-project-system .governance
-cd .governance && git fetch && git checkout v5.1.0 && cd ..
-git add .governance .gitmodules
-git commit -m "chore: add AI Project System governance"
+**Steps 1–3 executed 2026-07-09** (merged to `main` in `22a8956`):
 
-cat > .ai-project.yml <<'EOF'
-governance:
-  source: https://github.com/panchew/ai-project-system
-  version: "5.1.0"
-  ref: v5.1.0
-project:
-  name: footboard
-  description: "Turn-based tactical soccer board game — online 1v1 platform"
-EOF
-git add .ai-project.yml
-git commit -m "chore: add project configuration"
+- ✅ `.governance` submodule added, pinned to `v5.1.0`
+- ✅ `.ai-project.yml` created and validated (project `footboard`, governance `v5.1.0`)
+- ✅ Governance Agent installed at `.github/agents/governance.agent.md`
 
-mkdir -p .github/agents
-cp .governance/governance/agents/governance.agent.md .github/agents/governance.agent.md
-git add .github/agents/governance.agent.md
-git commit -m "chore: install Governance Agent"
-```
+**Remaining — Step 4 (conversational, do this in Claude Code / VS Code):** with the
+Governance Agent selected, send the adoption startup prompt from
+`.governance/governance/guides/legacy-project-migration.md` §Step 4, and point the
+inventory at **this document**. Draft `genesis.md` from §2/§5/§7/§9, set Phase 1 =
+Online 1v1 MVP, and open the Phase Chat.
 
-Then, in Claude Code (VS Code) with the Governance Agent, send the adoption startup
-prompt from `.governance/governance/guides/legacy-project-migration.md` §Step 4, and
-point the inventory at **this document**. Draft `genesis.md` from §2/§5/§7/§9, set
-Phase 1 = Online 1v1 MVP, and open the Phase Chat.
+> Fresh clones: run `git submodule update --init` to populate `.governance/`.
 
 ## 11. Reference map
 
