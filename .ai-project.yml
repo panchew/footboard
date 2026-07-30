@@ -1,7 +1,13 @@
+# framework_version: adoption stamp — the AI Project System release this project has
+# adopted. Set by the v7.0.0 bump procedure (P10-M33-E33.1), applied here by P10-M34-E34.2.
+# Confirm with:
+#   grep '^framework_version:' .ai-project.yml
+framework_version: v7.0.0
+
 governance:
   source: https://github.com/panchew/ai-project-system
-  version: "5.1.0"
-  ref: v5.1.0
+  version: "7.0.0"
+  ref: v7.0.0
 project:
   name: footboard
   description: "Turn-based tactical soccer board game — online 1v1 platform"
