@@ -11,3 +11,13 @@ governance:
 project:
   name: footboard
   description: "Turn-based tactical soccer board game — online 1v1 platform"
+
+# Initial Drivr fleet lineup selected by the human for P13.
+models:
+  creation: remote:gpt-6
+  hq: remote:claude-opus-5
+  phase: remote:gpt-5.6-sol
+  milestone: remote:deepseek-v4-pro
+  epic_dev: remote:deepseek-v4-flash
+  epic_qa: remote:deepseek-v4-flash
+  epic_manual: remote:deepseek-v4-flash
